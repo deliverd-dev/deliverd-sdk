@@ -2,9 +2,24 @@
 
 > **Now published from a public repository. From 0.19.0, `deliverd` is built and released from [deliverd-dev/deliverd-sdk](https://github.com/deliverd-dev/deliverd-sdk), Deliverd's public SDK repository, by GitHub Actions with PyPI's trusted publishing, so each release carries provenance linking it to the commit and workflow that built it. Versions up to 0.18.1 were published from a private repository under a single developer's account. Deliverd is growing, and as a company that supports open source it no longer made sense to keep it there: the source is now public, under the MIT licence. If PyPI shows a change of provenance or source repository at 0.19.0, this is why.**
 
-## 0.33.1
+## 0.34.0
 
-A patch. 0.33.0 went to PyPI on 23 November 2026 from deliverd-sdk 463d688.
+A minor, for an addition. 0.33.0 went to PyPI on 23 November 2026 from
+deliverd-sdk 463d688; this was opened as 0.33.1.
+
+### Added
+
+- **LangGraph and Deep Agents adapter.** `deliverd.adapters.langgraph` is the
+  Python twin of `approveInGraph`: `approve_in_graph` (and
+  `approve_in_graph_async`) pauses a node with LangGraph's `interrupt` until a
+  person decides, keyed by `langgraph:<thread>:<step>` so a resumed node never
+  asks twice, and `resume_from_callback` turns a verified callback into the
+  thread and value to resume with. `answer_interrupts` (and
+  `answer_interrupts_async`) answers the tool calls held by
+  `HumanInTheLoopMiddleware`, which Deep Agents uses for `interrupt_on`: one
+  request per call, and the `Command(resume=...)` value back, with `approve`
+  or `reject` and a reason the model can act on. A call approved only with
+  changes is rejected, and a failure to ask raises.
 
 ## 0.33.0
 

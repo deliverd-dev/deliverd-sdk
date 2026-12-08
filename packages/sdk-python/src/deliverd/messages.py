@@ -268,6 +268,35 @@ EXPLANATIONS: Dict[str, Explanation] = {
         message="A person has stopped every agent in this organisation.",
         hint="Do not act, and do not retry. Tell the user; nothing proceeds until somebody resumes the agents.",
     ),
+    "gate_forbidden": Explanation(
+        message="Your organisation's policy now forbids that act.",
+        hint=(
+            "A rule that nothing lifts was put in force after the permission was given. "
+            "Do not act, and do not ask again for the same act."
+        ),
+    ),
+    "delegation_too_deep": Explanation(
+        message="Too many agents stand above this one.",
+        hint="A chain of agents that start other agents may hold eight. Start this work from an agent nearer the top.",
+    ),
+    "delegated_token_required": Explanation(
+        message="This request needs a token from the agent that started you.",
+        hint=(
+            "Your organisation requires sub-agents to act on a delegated token. Ask the agent that started you "
+            "to exchange its token for one issued to you (audience = your agent id), and ask again with it."
+        ),
+    ),
+    "model_unchecked": Explanation(
+        message="Rules cannot be put in force until this release's policy model carries a signed check.",
+        hint=(
+            "Your organisation uses verified policy. Try again once the release's model check is signed; "
+            "the rules in force are unchanged."
+        ),
+    ),
+    "gate_policy_changed": Explanation(
+        message="The rule that allowed that act is no longer in force.",
+        hint="The policy changed after the permission was given. Ask again: the current policy decides.",
+    ),
     "gate_revoked": Explanation(
         message="That permission was withdrawn after it was given.",
         hint=(

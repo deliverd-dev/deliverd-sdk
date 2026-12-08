@@ -979,6 +979,59 @@ those are asked about first and run only when approved. Without it the loop
 stops with the call in `run.return_control`. `confirmation_results_for(event["returnControl"], deliverd, ...)`
 does one round, and `resolution.session_state` is what to send.
 
+## LangGraph and Deep Agents
+
+A node that needs a person pauses the graph with LangGraph's own `interrupt`,
+and resumes from Deliverd's callback, so nothing waits in a process:
+
+```python
+from langgraph.types import Command, interrupt
+from deliverd.adapters.langgraph import approve_in_graph, resume_from_callback
+
+def refund(state, config):
+    decision = approve_in_graph(
+        deliverd, interrupt=interrupt,
+        thread_id=config["configurable"]["thread_id"], step="refund",
+        title=f"Refund £{state['amount']}", approvers=["finance"],
+        callback_url="https://agent.example.com/hooks/deliverd",
+    )
+    if not decision.approved:
+        return {"refunded": False, "reason": decision.note}
+    ...
+
+# where the callback lands
+resume = resume_from_callback(deliverd.webhooks.construct_callback(secret, body, signature))
+if resume:
+    graph.invoke(Command(resume=resume.value), {"configurable": {"thread_id": resume.thread_id}})
+```
+
+A resumed node asks again, finds the request it made (keyed by
+`langgraph:<thread>:<step>`) and reads the decision from Deliverd, never from
+the resume value, so a stray resume cannot approve anything.
+
+Deep Agents, and any agent with `HumanInTheLoopMiddleware`, hold the tools in
+`interrupt_on` and return `__interrupt__`. `answer_interrupts` asks about each
+held call and gives back what to resume with:
+
+```python
+from deliverd.adapters.langgraph import answer_interrupts
+
+result = agent.invoke({"messages": [...]}, config)
+while result.get("__interrupt__"):
+    answer = answer_interrupts(deliverd, result["__interrupt__"],
+                               thread_id=config["configurable"]["thread_id"],
+                               approvers=["finance"], timeout="10m")
+    if not answer.complete:
+        break  # still with a person; ask again later with the same interrupts
+    result = agent.invoke(Command(resume=answer.resume), config)
+```
+
+An approved call is `approve`; anything else is `reject` with the person's
+reason, which the model reads. A call approved only with changes is rejected
+and the model is told the approved values. `actions={"issue_refund":
+"refund.issue"}` sends a tool to its gate instead. An error asking raises,
+and nothing is resumed.
+
 ## Strands Agents and Bedrock AgentCore
 
 Strands, AWS's agent SDK and the usual way to build an agent for AgentCore

@@ -40,6 +40,7 @@ from .tasks import Task, Tasks
 from .types import *  # noqa: F401,F403 - the response types, same names as the sync client
 from .webhook_endpoints import WebhookEndpoints
 from .events import Events
+from .chain import AgentChain, ChainedToken, ChainToken
 from .decision_token import DecisionTokens
 from .webhooks import Webhooks
 
@@ -683,9 +684,9 @@ class AsyncApprovals:
     def __init__(self, sync: Approvals) -> None:
         self._sync = sync
 
-    async def create(self, title: str, description: Optional[str] = None, risk: Optional[str] = None, factors: Optional[Sequence[Any]] = None, links: Optional[Sequence[Any]] = None, report_id: Optional[str] = None, approvers: Optional[Sequence[str]] = None, expires_at: Optional[str] = None, external_id: Optional[str] = None, flow_id: Optional[str] = None, agent: Optional[Dict[str, Any]] = None, model: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None, callback_url: Optional[str] = None, input: Optional[Dict[str, Any]] = None, editable_fields: Optional[Sequence[str]] = None, recommendation: Optional[Dict[str, Any]] = None, idempotency_key: Optional[str] = None) -> AsyncApproval:
+    async def create(self, title: str, description: Optional[str] = None, risk: Optional[str] = None, factors: Optional[Sequence[Any]] = None, links: Optional[Sequence[Any]] = None, report_id: Optional[str] = None, approvers: Optional[Sequence[str]] = None, expires_at: Optional[str] = None, external_id: Optional[str] = None, flow_id: Optional[str] = None, agent: Optional[Dict[str, Any]] = None, model: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None, callback_url: Optional[str] = None, input: Optional[Dict[str, Any]] = None, editable_fields: Optional[Sequence[str]] = None, recommendation: Optional[Dict[str, Any]] = None, sources: Optional[Dict[str, str]] = None, idempotency_key: Optional[str] = None) -> AsyncApproval:
         """Ask."""
-        return AsyncApproval(await asyncio.to_thread(partial(self._sync.create, title=title, description=description, risk=risk, factors=factors, links=links, report_id=report_id, approvers=approvers, expires_at=expires_at, external_id=external_id, flow_id=flow_id, agent=agent, model=model, metadata=metadata, callback_url=callback_url, input=input, editable_fields=editable_fields, recommendation=recommendation, idempotency_key=idempotency_key)))
+        return AsyncApproval(await asyncio.to_thread(partial(self._sync.create, title=title, description=description, risk=risk, factors=factors, links=links, report_id=report_id, approvers=approvers, expires_at=expires_at, external_id=external_id, flow_id=flow_id, agent=agent, model=model, metadata=metadata, callback_url=callback_url, input=input, editable_fields=editable_fields, recommendation=recommendation, sources=sources, idempotency_key=idempotency_key)))
 
     async def create_session(self, approval_id: str, approver: str, mode: str = 'hosted', origin: Optional[str] = None, return_url: Optional[str] = None, expires_in: Optional[int] = None) -> DecisionSession:
         """A page on which one approver decides this request, inside your product."""
@@ -1209,6 +1210,25 @@ class AsyncEvents:
             yield item
 
 
+class AsyncAgentChain:
+    """`deliverd.chain`, awaited."""
+
+    def __init__(self, sync: AgentChain) -> None:
+        self._sync = sync
+
+    async def act_for(self, person_token: str, scope: Optional[str] = None) -> ChainedToken:
+        """This agent's token, naming the person it acts for: their Deliverd OAuth token (dlvo_) or a start code (dlvpg_)."""
+        return await asyncio.to_thread(partial(self._sync.act_for, person_token=person_token, scope=scope))
+
+    async def chain_token(self, audience: str) -> ChainToken:
+        """A signed chain token for a call to ``audience``: the origin or id of the service that will check it."""
+        return await asyncio.to_thread(partial(self._sync.chain_token, audience=audience))
+
+    async def delegate(self, sub_agent_id: str, scope: Optional[str] = None) -> ChainedToken:
+        """A token for a sub-agent this agent starts, by the sub-agent's Deliverd id."""
+        return await asyncio.to_thread(partial(self._sync.delegate, sub_agent_id=sub_agent_id, scope=scope))
+
+
 class AsyncDeliverd:
     """The client, awaited. Takes exactly what `Deliverd` takes."""
 
@@ -1229,6 +1249,7 @@ class AsyncDeliverd:
         self.webhook_endpoints = AsyncWebhookEndpoints(self._sync.webhook_endpoints)
         self.governance = AsyncAiGovernance(self._sync.governance)
         self.events = AsyncEvents(self._sync.events)
+        self.chain = AsyncAgentChain(self._sync.chain)
         # Pure functions: verification does no I/O, so it is not awaited.
         self.webhooks: Webhooks = self._sync.webhooks
         # Verification is pure once the public key is held; it is fetched once.
@@ -1240,9 +1261,9 @@ class AsyncDeliverd:
         """The blocking client underneath."""
         return self._sync
 
-    async def approve(self, title: str, description: Optional[str] = None, risk: Optional[str] = None, factors: Optional[Sequence[Any]] = None, links: Optional[Sequence[Any]] = None, approvers: Optional[Sequence[str]] = None, report_id: Optional[str] = None, external_id: Optional[str] = None, flow_id: Optional[str] = None, agent: Optional[Dict[str, Any]] = None, model: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None, callback_url: Optional[str] = None, input: Optional[Dict[str, Any]] = None, editable_fields: Optional[Sequence[str]] = None, recommendation: Optional[Dict[str, Any]] = None, expires_in: Optional[Duration] = None, expires_at: Optional[str] = None, on_question: Optional[Any] = None, on_poll: Optional[Any] = None, timeout: Optional[Duration] = None, cancel: Optional[threading.Event] = None, reuse: bool = True, idempotency_key: Optional[str] = None) -> Decision:
+    async def approve(self, title: str, description: Optional[str] = None, risk: Optional[str] = None, factors: Optional[Sequence[Any]] = None, links: Optional[Sequence[Any]] = None, approvers: Optional[Sequence[str]] = None, report_id: Optional[str] = None, external_id: Optional[str] = None, flow_id: Optional[str] = None, agent: Optional[Dict[str, Any]] = None, model: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None, callback_url: Optional[str] = None, input: Optional[Dict[str, Any]] = None, editable_fields: Optional[Sequence[str]] = None, recommendation: Optional[Dict[str, Any]] = None, sources: Optional[Dict[str, str]] = None, expires_in: Optional[Duration] = None, expires_at: Optional[str] = None, on_question: Optional[Any] = None, on_poll: Optional[Any] = None, timeout: Optional[Duration] = None, cancel: Optional[threading.Event] = None, reuse: bool = True, idempotency_key: Optional[str] = None) -> Decision:
         """Ask a person, and wait for the answer."""
-        return await asyncio.to_thread(partial(self._sync.approve, title=title, description=description, risk=risk, factors=factors, links=links, approvers=approvers, report_id=report_id, external_id=external_id, flow_id=flow_id, agent=agent, model=model, metadata=metadata, callback_url=callback_url, input=input, editable_fields=editable_fields, recommendation=recommendation, expires_in=expires_in, expires_at=expires_at, on_question=on_question, on_poll=on_poll, timeout=timeout, cancel=cancel, reuse=reuse, idempotency_key=idempotency_key))
+        return await asyncio.to_thread(partial(self._sync.approve, title=title, description=description, risk=risk, factors=factors, links=links, approvers=approvers, report_id=report_id, external_id=external_id, flow_id=flow_id, agent=agent, model=model, metadata=metadata, callback_url=callback_url, input=input, editable_fields=editable_fields, recommendation=recommendation, sources=sources, expires_in=expires_in, expires_at=expires_at, on_question=on_question, on_poll=on_poll, timeout=timeout, cancel=cancel, reuse=reuse, idempotency_key=idempotency_key))
 
     async def gate(self, action: str, input: Dict[str, Any], external_id: str, environment: Optional[str] = None, reason: Optional[str] = None, flow_id: Optional[str] = None, on_poll: Optional[Any] = None, timeout: Optional[Duration] = None, cancel: Optional[threading.Event] = None, wait: bool = True, model: Optional[str] = None, traceparent: Optional[str] = None, on_unavailable: str = 'throw') -> GateDecision:
         """Ask whether to act, and wait if a person has to decide."""

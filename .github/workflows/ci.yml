@@ -31,9 +31,7 @@ jobs:
       - run: pnpm --filter deliverd build
 
   python:
-    # Pinned: ubuntu-latest moved to 26.04, where setup-python has no 3.9
-    # build, and 3.9 is the floor the package claims.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

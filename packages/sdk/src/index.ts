@@ -1,4 +1,5 @@
 import { oauthFromEnv } from "./oauth.js";
+import { AgentChain } from "./chain.js";
 import { HttpClient, type ClientOptions } from "./http.js";
 import { Approvals, DecisionSessions, FAST_POLL_SCHEDULE, type WaitOptions } from "./approvals.js";
 import { Gates, isUnavailable, unavailableDecision, type GateOptions } from "./gates.js";
@@ -94,6 +95,7 @@ export {
 export { DeliverdError, DeliverdTimeoutError } from "./errors.js";
 export { DEFAULT_BASE_URL, type ClientOptions } from "./http.js";
 export { agentTokenSource, clientAssertion, oauthFromEnv, type AgentOAuthOptions, type TokenSource } from "./oauth.js";
+export { AgentChain, type ChainedToken } from "./chain.js";
 export { durationMs, type Duration } from "./duration.js";
 export type { DevelopmentOptions, DevelopmentOutcome } from "./dev.js";
 export type * from "./types.js";
@@ -214,6 +216,8 @@ export class Deliverd {
   readonly decisionTokens: DecisionTokens;
   /** Be told instead of asking: MCP Events (approval.decided, gate.decided...) over REST. */
   readonly events: Events;
+  /** Who this agent acts for: tokens for sub-agents, for a person, and signed chain tokens for calls onward. */
+  readonly chain: AgentChain;
   readonly http: HttpClient;
   /** Whether an imaginary approver is deciding these. */
   readonly development: boolean;
@@ -254,6 +258,7 @@ export class Deliverd {
     this.webhookEndpoints = new WebhookEndpoints(this.http);
     this.decisionTokens = new DecisionTokens(this.http.baseUrl, options.fetch);
     this.events = new Events(this.http);
+    this.chain = new AgentChain(this.http);
   }
 
   /**

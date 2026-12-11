@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, Optional, Sequence
 from ._http import DEFAULT_BASE_URL, HttpClient, Transport
 from .approvals import FAST_POLL_SCHEDULE, POLL_SCHEDULE, Approval, Approvals, DecisionSessions
 from .gates import Gate, Gates, is_unavailable, unavailable_decision
+from .chain import AgentChain, ChainedToken, ChainToken
 from .events import EVENT_NAMES, Events
 from .governance import AiGovernance, AiSystems, Incidents
 from .collections import Collection, Collections
@@ -217,6 +218,9 @@ DEFAULT_EXPIRY: Duration = "24h"
 DEVELOPMENT_TIMEOUT = 2.0
 
 __all__ = [
+    "AgentChain",
+    "ChainedToken",
+    "ChainToken",
     "Deliverd",
     "AgentOAuth",
     "client_assertion",
@@ -485,6 +489,8 @@ class Deliverd:
         self.decision_tokens = DecisionTokens(self.http.base_url)
         #: Be told instead of asking: MCP Events (approval.decided, gate.decided...) over REST.
         self.events = Events(self.http)
+        #: Who this agent acts for: tokens for sub-agents, for a person, and chain tokens for calls onward.
+        self.chain = AgentChain(self.http)
 
     # ── the four verbs ─────────────────────────────────────────────────────
 
@@ -506,6 +512,7 @@ class Deliverd:
         input: Optional[Dict[str, Any]] = None,
         editable_fields: Optional[Sequence[str]] = None,
         recommendation: Optional[Dict[str, Any]] = None,
+        sources: Optional[Dict[str, str]] = None,
         expires_in: Optional[Duration] = None,
         expires_at: Optional[str] = None,
         on_question: Optional[Any] = None,
@@ -548,6 +555,7 @@ class Deliverd:
             input=input,
             editable_fields=editable_fields,
             recommendation=recommendation,
+            sources=sources,
             idempotency_key=idempotency_key,
         )
         return approval.wait(**self._wait_args(on_question, on_poll, timeout, cancel)).to_decision()

@@ -301,6 +301,21 @@ except DeliverdError as err:
 Messages say what happened and what to do about it, rather than handing you a
 code to search for.
 
+## Who the agent acts for
+
+An agent signed in with OAuth can carry who it acts for in its own
+credentials, where the organisation has the agent chain switched on:
+
+```python
+sub = Deliverd(api_key=deliverd.chain.delegate(sub_agent_id).access_token)   # a sub-agent you start
+mine = Deliverd(api_key=deliverd.chain.act_for(start_code).access_token)     # acting for a person
+token = mine.chain.chain_token("https://claims.example")                     # for a service you call
+requests.post("https://claims.example/settle", headers={"Deliverd-Chain": token.chain_token})
+```
+
+The person may not approve what the agent asks. Tokens from `delegate` and
+`act_for` are not renewed: ask again when `expires_in` runs out.
+
 ## Events
 
 Be told instead of asking. Deliverd speaks MCP Events (SEP-3415); this reads

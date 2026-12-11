@@ -133,6 +133,9 @@ export function loadConfig(text) {
       if (!tool?.inputSchema?.properties?.[field]) problems.push(`${at}: the path names {${field}}, which the input schema does not have.`);
     }
   }
+  // Answers from the application are screened before an agent sees them (gateway controls): `redact` unless set to `off`.
+  if (config.screening !== undefined && !["redact", "off"].includes(config.screening)) problems.push("`screening` is redact (the default) or off.");
+  if (config.screeningTerms !== undefined && !Array.isArray(config.screeningTerms)) problems.push("`screeningTerms` is a list of your own words for screening to find, as @deliverd/screen takes them.");
   if (problems.length) throw new Error(`The tools file has problems:\n- ${problems.join("\n- ")}`);
   return config.database !== undefined || !base ? { ...config, tools } : { ...config, baseUrl: base.href.replace(/\/+$/, ""), tools };
 }
@@ -403,6 +406,9 @@ export function applyRegistry(config, approvals) {
       if (!a || a.fingerprint !== fingerprint(rest) || !RISKS.includes(a.risk)) return { ...rest, callers: [] };
       return {
         ...rest,
+        // The description a person approved in Deliverd, when they wrote one; the fingerprint is still the application's own.
+        ...(typeof a.description === "string" && a.description.trim() ? { description: a.description.slice(0, 2000) } : {}),
+        ...(a.screening === "off" ? { screening: "off" } : {}),
         risk: a.risk,
         callers: Array.isArray(a.callers) ? a.callers : [],
         rateLimitPerMinute: a.rateLimitPerMinute ?? undefined,

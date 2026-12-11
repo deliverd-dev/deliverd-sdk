@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { callerOf, entraKeys } from "./auth.mjs";
+import { callerOf, chainKeys, entraKeys } from "./auth.mjs";
 import {
   HOSTED,
   applyRegistry,
@@ -104,7 +104,7 @@ export function outcomeQueue(api, file = null, log = () => {}) {
  * answer for the agent. Every way out before the application is called is a
  * tool error, and the application is never called without `canExecute`.
  */
-export async function callTool({ config, tool, args, caller, sessionId, rpcId, api, queue, fetchImpl = fetch, env = {}, db = null }) {
+export async function callTool({ config, tool, args, caller, sessionId, rpcId, api, queue, fetchImpl = fetch, env = {}, db = null, responseScreen = null }) {
   const problems = validate(tool.inputSchema ?? { type: "object", properties: {} }, args ?? {});
   if (problems.length) return toolError(rpcId, `The arguments do not fit ${tool.name}: ${problems.slice(0, 5).join("; ")}.`);
   let request;
@@ -151,6 +151,21 @@ export async function callTool({ config, tool, args, caller, sessionId, rpcId, a
     if (soap.fault) failure = `the application answered with a SOAP fault: ${soap.fault.slice(0, 300)}`;
   }
   const durationMs = Date.now() - started;
+  const original = text;
+  // Screen the answer before the agent sees it: personal data and your own terms become placeholders; what cannot be redacted is held back.
+  let screening = null;
+  let heldBack = null;
+  if (responseScreen && text && config.screening !== "off" && tool.screening !== "off") {
+    try {
+      const s = await responseScreen(text);
+      screening = { verdict: s.verdict, counts: s.counts };
+      if (s.verdict === "deny" || s.verdict === "ask" || typeof s.text !== "string") heldBack = (s.reasons ?? []).slice(0, 2).join(" ") || s.verdict;
+      else text = s.text;
+    } catch (error) {
+      screening = { verdict: "error" };
+      heldBack = `screening could not run (${error.message})`;
+    }
+  }
   await queue.send(gate.id, {
     phase: failure ? "failed" : "completed",
     claimId: claim?.receipt?.id,
@@ -162,13 +177,16 @@ export async function callTool({ config, tool, args, caller, sessionId, rpcId, a
       tool: tool.name,
       caller: caller.agent,
       ...(caller.user ? { onBehalfOf: caller.user } : {}),
+      ...(caller.chain?.length ? { chain: caller.chain } : {}),
       status,
       outcome: failure ? "failed" : "success",
       durationMs,
       requestSha256,
-      responseSha256: sha256(text),
+      responseSha256: sha256(original),
+      ...(screening ? { screening } : {}),
     },
   });
+  if (heldBack) return toolError(rpcId, `The call to ${tool.name} was made, but screening held the answer back (${heldBack}). Ask a person in your organisation for what you need.`);
 
   if (failure && !status) return toolError(rpcId, `The call to ${tool.name} was allowed, but ${failure}.`);
   const shown = text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)}\n[cut at ${MAX_RESULT} characters]` : text;
@@ -300,10 +318,11 @@ function send(res, status, body, headers = {}) {
 }
 
 /** The request handler. Everything it needs comes in, so tests run it without a network. */
-export function createHandler({ db = null, config: source, env, auth, keyFor = null, fetchImpl = fetch, api = deliverdApi(env, fetchImpl), queue = outcomeQueue(api), log = () => {}, registry = null, events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null, screen = null, cache = fileCache(null) }) {
+export function createHandler({ db = null, config: source, env, auth, keyFor = null, chainKeyFor: chainKeySource = null, fetchImpl = fetch, api = deliverdApi(env, fetchImpl), queue = outcomeQueue(api), log = () => {}, registry = null, events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null, screen = null, responseScreen = null, cache = fileCache(null) }) {
   const current = () => (typeof source === "function" ? source() : source);
   const allowRate = rateLimiter();
   const keys = keyFor ?? (auth.entra ? entraKeys(auth.entra.tenantId, fetchImpl) : async () => null);
+  const chainKeyFor = chainKeySource ?? (auth.chain ? chainKeys(auth.chain.issuer, fetchImpl) : null);
   const publicUrl = (env.PUBLIC_URL ?? "").replace(/\/+$/, "");
   const metadataUrl = publicUrl ? `${publicUrl}/.well-known/oauth-protected-resource` : null;
 
@@ -325,7 +344,7 @@ export function createHandler({ db = null, config: source, env, auth, keyFor = n
       }
       if (url.pathname !== "/mcp") return send(res, 404, { error: "Not found. The MCP endpoint is /mcp." });
 
-      const who = await callerOf(req.headers.authorization, auth, keys);
+      const who = await callerOf(req.headers.authorization, auth, keys, chainKeyFor);
       if (who.error) {
         return send(res, 401, rpcError(null, -32001, who.error), { "www-authenticate": `Bearer${metadataUrl ? ` resource_metadata="${metadataUrl}"` : ""}` });
       }
@@ -342,7 +361,7 @@ export function createHandler({ db = null, config: source, env, auth, keyFor = n
       if (Array.isArray(message)) return send(res, 400, rpcError(null, -32600, "Send one message at a time."));
       const sessionId = (req.headers["mcp-session-id"] ?? "").toString().slice(0, 100) || (message?.method === "initialize" ? randomUUID() : null);
       if (message?.method === "events/stream" && events) return streamEvents(req, res, message, events, sessionId, log);
-      const answer = await handleMessage(message, { config, env, caller: who.caller, sessionId, api, queue, fetchImpl, allowRate, events, db, screen, cache });
+      const answer = await handleMessage(message, { config, env, caller: who.caller, sessionId, api, queue, fetchImpl, allowRate, events, db, screen, responseScreen, cache });
       if (message?.method === "tools/call") log(`${who.caller.agent}${who.caller.user ? ` for ${who.caller.user}` : ""} ${message.params?.name} ${answer?.result?.isError ? "refused or failed" : "ok"}`);
       const headers = sessionId ? { "mcp-session-id": sessionId } : {};
       if (answer === null) return send(res, 202, undefined, headers);
@@ -413,13 +432,13 @@ export function registrySync({ config, api, queue, version = VERSION, log = () =
 }
 
 /** Starts the runtime. Returns the server and a stop function. */
-export function start({ config, env, auth, db = null, port = Number(env.PORT ?? 8080), log = (line) => console.log(`[gateway-runtime] ${line}`), screen = null }) {
+export function start({ config, env, auth, db = null, port = Number(env.PORT ?? 8080), log = (line) => console.log(`[gateway-runtime] ${line}`), screen = null, responseScreen = null }) {
   const api = deliverdApi(env);
   const queue = outcomeQueue(api, env.EVIDENCE_QUEUE_FILE || null, log);
   const registry = env.DELIVERD_REGISTRY === "true" ? registrySync({ config, api, queue, log }) : null;
   const events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null;
   const cache = config.files ? fileCache(env.FILES_CACHE_DIR || null) : fileCache(null);
-  const server = createServer(createHandler({ config: registry ? registry.current : config, env, auth, api, queue, log, registry, events, db, screen, cache }));
+  const server = createServer(createHandler({ config: registry ? registry.current : config, env, auth, api, queue, log, registry, events, db, screen, responseScreen, cache }));
   const timers = [setInterval(() => queue.flush().catch(() => {}), 30_000)];
   if (registry) {
     const every = Math.max(15, Number(env.DELIVERD_SYNC_SECONDS ?? 60)) * 1000;

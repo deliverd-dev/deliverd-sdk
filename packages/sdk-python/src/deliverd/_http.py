@@ -138,6 +138,23 @@ class HttpClient:
         # over whatever this returns, because the server knows better.
         self._backoff = backoff or _backoff_seconds
 
+    def bearer(self) -> str:
+        """The bearer this client sends now: its key, or a current OAuth token."""
+        return self._tokens.token() if self._tokens else self._api_key
+
+    def post_form(self, url: str, form: Mapping[str, str]) -> "tuple[int, Any]":
+        """POST a form outside ``/api/v1`` (the token endpoint). The status and the JSON it answered with."""
+        headers = {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": USER_AGENT}
+        try:
+            reply = self._transport(url, "POST", urllib.parse.urlencode(dict(form)).encode("utf-8"), headers, self.timeout)
+        except (OSError, http.client.HTTPException) as cause:
+            raise DeliverdError(0, "network_error", "Could not reach {}.".format(url), cause=cause)
+        try:
+            body = json.loads(reply.body) if reply.body else {}
+        except ValueError:
+            body = {}
+        return reply.status, body
+
     def request(
         self,
         method: str,

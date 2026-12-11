@@ -154,6 +154,7 @@ export function developmentFetch(options: DevelopmentOptions = {}): typeof globa
         metadata: (body.metadata as Record<string, unknown>) ?? {},
         input: (body.input as Record<string, unknown> | undefined) ?? null,
         editableFields: (body.editableFields as string[] | undefined) ?? [],
+        sources: (body.sources as ApprovalData["sources"] | undefined) ?? {},
         recommendation: body.recommendation
           ? {
               summary: null,

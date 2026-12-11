@@ -17,6 +17,15 @@ deliverd-sdk 0e55c0c.
   numbers only. A step that cannot be recorded never stops the work.
 - **`track_node`** in `deliverd.adapters.langgraph`: wrap a LangGraph node and
   each run of it is a step, under the node's name.
+- **Who the agent acts for.** `deliverd.chain.delegate(sub_agent_id)` gets a
+  token for a sub-agent you start, `deliverd.chain.act_for(person_token)` a
+  token that names the person you act for (their OAuth token or a start code
+  they made), and `deliverd.chain.chain_token(audience)` a signed chain token
+  for a service you call. For organisations with the agent chain.
+- **Stated or estimated.** `sources=` on `approve()` and
+  `approvals.create()` says which values of `input` the agent took from what
+  it read (`"stated"`) and which it worked out (`"estimated"`). The approver
+  sees the mark next to each value, and `ApprovalData.sources` returns it.
 
 ## 0.34.0
 

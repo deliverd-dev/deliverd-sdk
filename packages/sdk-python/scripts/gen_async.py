@@ -28,6 +28,7 @@ from deliverd.schedules import Schedules
 from deliverd.tasks import Task, Tasks
 from deliverd.webhook_endpoints import WebhookEndpoints
 from deliverd.events import Events
+from deliverd.chain import AgentChain
 
 NAMESPACES = [
     ("approvals", Approvals),
@@ -45,6 +46,7 @@ NAMESPACES = [
     ("webhook_endpoints", WebhookEndpoints),
     ("governance", AiGovernance),
     ("events", Events),
+    ("chain", AgentChain),
 ]
 #: Namespaces inside a namespace: `deliverd.governance.ai_systems`.
 SUB_NAMESPACES = {AiGovernance: [("ai_systems", AiSystems), ("incidents", Incidents)]}
@@ -221,6 +223,7 @@ from .tasks import Task, Tasks
 from .types import *  # noqa: F401,F403 - the response types, same names as the sync client
 from .webhook_endpoints import WebhookEndpoints
 from .events import Events
+from .chain import AgentChain, ChainedToken, ChainToken
 from .decision_token import DecisionTokens
 from .webhooks import Webhooks
 

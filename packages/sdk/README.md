@@ -703,6 +703,31 @@ for await (const event of deliverd.events.watch("gate.denied", {}, { onCursor: s
 `waitForDecision` falls back to reading the request on a server without
 events, and `approval.wait()` is unchanged.
 
+## Who the agent acts for
+
+An agent signed in with OAuth (an agent client, or token exchange) can carry
+who it acts for in its own credentials. Where your organisation has the agent
+chain switched on:
+
+```ts
+// A token for a sub-agent you start: it holds no more than yours, and every
+// gate it asks is decided as strictly as every agent above it.
+const forSub = await deliverd.chain.delegate(subAgentId);
+const sub = new Deliverd({ apiKey: forSub.accessToken });
+
+// Act for a person: their Deliverd OAuth token, or a start code they made on
+// the agent's page. They may not approve what you then ask.
+const mine = new Deliverd({ apiKey: (await deliverd.chain.actFor(startCode)).accessToken });
+
+// Tell a service you call who stands behind the call: a signed, two-minute
+// token it checks against /.well-known/deliverd-jwks.json.
+const { chainToken } = await mine.chain.chainToken("https://claims.example");
+await fetch("https://claims.example/settle", { method: "POST", headers: { "Deliverd-Chain": chainToken } });
+```
+
+Tokens from `delegate` and `actFor` are not renewed: ask again when
+`expiresIn` runs out.
+
 ## Webhooks
 
 Rather than polling, take the decision as it happens. Verify first — a

@@ -293,6 +293,7 @@ def development_transport(options: Optional[DevelopmentOptions] = None) -> Trans
             "metadata": body.get("metadata") or {},
             "input": body.get("input"),
             "editableFields": body.get("editableFields") or [],
+            "sources": body.get("sources") or {},
             "approvedInput": None,
             "changes": [],
             "concerns": [],

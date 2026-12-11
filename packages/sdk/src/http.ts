@@ -103,6 +103,16 @@ export class HttpClient {
       : null;
   }
 
+  /** The bearer this client sends now: its key, or a current OAuth token. */
+  async bearer(): Promise<string> {
+    return this.tokens ? this.tokens.token() : this.apiKey;
+  }
+
+  /** The fetch this client uses, for calls outside `/api/v1` such as the token endpoint. */
+  get fetchImpl(): typeof globalThis.fetch {
+    return this.doFetch;
+  }
+
   async request<T>(options: RequestOptions): Promise<T> {
     const url = new URL(`${this.baseUrl}/api/v1${options.path}`);
     for (const [key, value] of Object.entries(options.query ?? {})) {

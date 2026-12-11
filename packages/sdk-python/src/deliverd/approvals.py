@@ -290,6 +290,7 @@ class Approvals:
         input: Optional[Dict[str, Any]] = None,
         editable_fields: Optional[Sequence[str]] = None,
         recommendation: Optional[Dict[str, Any]] = None,
+        sources: Optional[Dict[str, str]] = None,
         idempotency_key: Optional[str] = None,
     ) -> Approval:
         """Ask.
@@ -304,6 +305,10 @@ class Approvals:
         never as the decision; where the organisation has blind review on, a
         high or critical risk request's recommendation is shown only after the
         approver records their own view.
+
+        ``sources`` says which values of ``input`` the agent took from what it
+        read (``"stated"``) and which it worked out (``"estimated"``); the
+        approver sees the mark next to each value.
         """
         body = body_from(
             {
@@ -324,9 +329,10 @@ class Approvals:
                 "input": input,
                 "editable_fields": list(editable_fields) if editable_fields is not None else None,
                 "recommendation": recommendation,
+                "sources": sources,
             },
-            # Field names inside ``input`` are the caller's arguments, sent as written.
-            passthrough=("metadata", "input"),
+            # Field names inside ``input`` (and ``sources``, which names them) are the caller's arguments, sent as written.
+            passthrough=("metadata", "input", "sources"),
         )
         data = self._http.request("POST", "/approvals", body=body, idempotency_key=idempotency_key)
         created = Approval(self._http, ApprovalData.from_wire(data))

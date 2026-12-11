@@ -369,6 +369,11 @@ export interface ApprovalData {
   /** What the approver changed. */
   changes: FieldChange[];
   /**
+   * Which values of `input` the agent took from what it read (`stated`) and
+   * which it worked out (`estimated`), as you sent them. Empty when you said nothing.
+   */
+  sources: Record<string, "stated" | "estimated">;
+  /**
    * What the organisation's ethics rules asked whoever decides to weigh, as
    * they read when this was asked. Empty when nothing matched. A flagged
    * request is approved with a written reason, never from a sign-in-free link.
@@ -470,6 +475,12 @@ export interface CreateApprovalInput {
    * the approver records their own view.
    */
   recommendation?: ApprovalRecommendationInput;
+  /**
+   * Which values of `input` the agent took from what it read (`stated`) and
+   * which it worked out (`estimated`). The approver sees the mark next to
+   * each value. A list of lines carries its own `source` on each line.
+   */
+  sources?: Record<string, "stated" | "estimated">;
 }
 
 /** A recommendation as you send it: a verdict, and as much of the rest as you have. */

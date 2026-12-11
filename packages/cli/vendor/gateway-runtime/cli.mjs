@@ -232,7 +232,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       if (!env.DELIVERD_API_KEY) throw new Error("Set DELIVERD_API_KEY to the runtime's agent key (gates:write and gates:execute).");
       const config = loadConfig(readJson(path));
       const auth = authSettings(env);
-      if (!auth.entra && !auth.clientKeys.size) throw new Error("Set ENTRA_TENANT_ID and ENTRA_AUDIENCE, or GATEWAY_CLIENT_KEYS for a trial, so the runtime knows who is calling.");
+      if (!auth.entra && !auth.clientKeys.size && !auth.chain) throw new Error("Set ENTRA_TENANT_ID and ENTRA_AUDIENCE, DELIVERD_CHAIN_AUDIENCE for Deliverd chain tokens, or GATEWAY_CLIENT_KEYS for a trial, so the runtime knows who is calling.");
       if (config.credential?.env && !env[config.credential.env]) console.warn(`[gateway-runtime] ${config.credential.env} is not set, so calls go to the application with no credential.`);
       let screen = null;
       if (config.files) {
@@ -240,8 +240,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         if (!screen && config.files.screening !== "off") throw new Error("This runtime reads files, and screening is on, but @deliverd/screen is not installed. Run npm install @deliverd/screen beside it (the Docker image has it), or set files.screening to off.");
         if (!env.FILES_CACHE_DIR) console.warn("[gateway-runtime] FILES_CACHE_DIR is not set, so every file is converted again each time it is read.");
       }
+      // Answers from the application or database are screened too, unless the tools file says `"screening": "off"`.
+      let responseScreen = null;
+      if ((config.baseUrl || config.database) && config.screening !== "off") {
+        responseScreen = await loadScreen({ screening: "redact", terms: config.screeningTerms });
+        if (!responseScreen) throw new Error("Answers are screened before an agent sees them, but @deliverd/screen is not installed. Run npm install @deliverd/screen beside the runtime (the Docker image has it), or set \"screening\": \"off\" in the tools file.");
+      }
       const db = config.database ? await openDatabase(config.database.dialect, env[config.database.env]) : null;
-      const { stop } = start({ config, env, auth, db, screen });
+      const { stop } = start({ config, env, auth, db, screen, responseScreen });
       for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop().then(() => process.exit(0)));
       return;
     }

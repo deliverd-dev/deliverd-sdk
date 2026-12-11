@@ -142,3 +142,63 @@ describe("evidence", () => {
     ).toBeGreaterThan(20);
   });
 });
+
+describe("flow.track", () => {
+  function watched(deliverd: Deliverd) {
+    const sent: Record<string, unknown>[] = [];
+    const original = deliverd.http.request.bind(deliverd.http);
+    deliverd.http.request = async (options: Parameters<typeof original>[0]) => {
+      if (options.path.endsWith("/steps")) sent.push(options.body as Record<string, unknown>);
+      return original(options);
+    };
+    return sent;
+  }
+
+  it("records a step running, then done with what the work returned", async () => {
+    const deliverd = new Deliverd({ mode: "development", development: quiet });
+    const flow = await deliverd.flows.create({ title: "Design system check" });
+    const sent = watched(deliverd);
+    const out = await flow.track({ key: "baseline", title: "Baseline", skill: "ds-check" }, async () => ({ findings: 14 }), (r) => ({ metric: { value: r.findings, label: "findings" }, writes: ["reports/"] }));
+    expect(out.findings).toBe(14);
+    expect(sent.map((s) => s.status)).toEqual(["running", "done"]);
+    expect(sent[1]).toMatchObject({ key: "baseline", metric: { value: 14, label: "findings" }, writes: ["reports/"] });
+    expect(sent[1].startedAt).toBe(sent[0].startedAt);
+    expect(typeof sent[1].finishedAt).toBe("string");
+  });
+
+  it("records a failed step and lets the error through", async () => {
+    const deliverd = new Deliverd({ mode: "development", development: quiet });
+    const flow = await deliverd.flows.create({ title: "Design system check" });
+    const sent = watched(deliverd);
+    await expect(flow.track({ key: "verify", title: "Verify" }, async () => { throw new Error("figma down"); })).rejects.toThrow("figma down");
+    expect(sent.map((s) => s.status)).toEqual(["running", "failed"]);
+  });
+
+  it("never stops the work when a step cannot be recorded", async () => {
+    const deliverd = new Deliverd({ mode: "development", development: quiet });
+    const flow = await deliverd.flows.create({ title: "Design system check" });
+    deliverd.http.request = async () => { throw new Error("run view off"); };
+    await expect(flow.track({ key: "a", title: "A" }, async () => 7)).resolves.toBe(7);
+  });
+});
+
+describe("trackNode", () => {
+  it("records a LangGraph node as a step under its name", async () => {
+    const { trackNode } = await import("./adapters/index.js");
+    const deliverd = new Deliverd({ mode: "development", development: quiet });
+    const flow = await deliverd.flows.create({ title: "Design system check" });
+    const sent: Record<string, unknown>[] = [];
+    const original = deliverd.http.request.bind(deliverd.http);
+    deliverd.http.request = async (options: Parameters<typeof original>[0]) => {
+      if (options.path.endsWith("/steps")) sent.push(options.body as Record<string, unknown>);
+      return original(options);
+    };
+    const node = trackNode(flow, "ds_check", async (_s: { x: number }) => ({ findings: [1, 2] }), {
+      builderStepId: "s2",
+      describe: (_s, out) => ({ metric: { value: out.findings.length, label: "findings" } }),
+    });
+    await expect(node({ x: 1 })).resolves.toEqual({ findings: [1, 2] });
+    expect(sent.map((s) => s.status)).toEqual(["running", "done"]);
+    expect(sent[1]).toMatchObject({ key: "ds_check", title: "Ds check", builderStepId: "s2", metric: { value: 2, label: "findings" } });
+  });
+});

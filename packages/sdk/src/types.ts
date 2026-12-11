@@ -1264,6 +1264,61 @@ export interface FlowEvent {
   at: string;
 }
 
+/** What a step read or wrote, by name: a target, or `{ target, kind, count, note }`. */
+export type RunIo = string | { target: string; kind?: "file" | "folder" | "record" | "table" | "system"; count?: number; note?: string };
+
+/** One step of a run, for the run view. The same `key` again updates it. */
+export interface RunStep {
+  /** Your name for the step within the run. */
+  key: string;
+  title: string;
+  /** The skill, tool or model call doing it. */
+  skill?: string;
+  /** The step's id in the agent's drawing in the Agent builder. */
+  builderStepId?: string;
+  /** `running` when left out. */
+  status?: "queued" | "running" | "waiting" | "done" | "failed" | "skipped";
+  startedAt?: string;
+  finishedAt?: string;
+  /** One number and what it counts. */
+  metric?: { value: number; label?: string };
+  /** A short line, never the output. */
+  summary?: string;
+  /** The request this step waits on, made in this run. */
+  approvalId?: string;
+  /** The gate check this step made, in this run. */
+  gateId?: string;
+  reads?: RunIo[];
+  writes?: RunIo[];
+}
+
+/** A step as Deliverd kept it. */
+export interface RecordedStep {
+  flowId: string;
+  step: {
+    key: string;
+    position: number;
+    title: string;
+    skill: string | null;
+    builderStepId: string | null;
+    status: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+    metricValue: number | null;
+    metricLabel: string | null;
+    summary: string | null;
+    approvalId: string | null;
+    gateId: string | null;
+    reads: { target: string; kind: string; count: number; note: string | null }[];
+    writes: { target: string; kind: string; count: number; note: string | null }[];
+    updatedAt: string;
+  };
+  /** How many steps the run has now. */
+  steps: number;
+  /** Where a person can watch the run. */
+  runUrl: string | null;
+}
+
 export interface FlowData {
   id: string;
   status: FlowStatus;

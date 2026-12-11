@@ -254,3 +254,33 @@ class AnswerInterrupts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrackNodeTest(unittest.TestCase):
+    def test_a_node_is_a_step_and_its_numbers_go_on_the_card(self):
+        from deliverd import Deliverd, DevelopmentOptions
+        from deliverd.adapters.langgraph import track_node
+
+        c = Deliverd(mode="development", development=DevelopmentOptions(log=False))
+        flow = c.flows.create(title="Design system check")
+        sent = []
+        real = flow._http.request
+
+        def watch(method, path, body=None, **kw):
+            if path.endswith("/steps"):
+                sent.append(body)
+            return real(method, path, body=body, **kw)
+
+        flow._http.request = watch
+
+        def baseline(state, config=None):
+            return {"findings": [1, 2, 3]}
+
+        node = track_node(flow, baseline, builder_step_id="s2", describe=lambda s, out: {"metric": (len(out["findings"]), "findings"), "writes": ["reports/"]})
+        self.assertEqual(node({"x": 1}), {"findings": [1, 2, 3]})
+        self.assertEqual(node.__name__, "baseline")
+        self.assertEqual([b["status"] for b in sent], ["running", "done"])
+        self.assertEqual(sent[1]["key"], "baseline")
+        self.assertEqual(sent[1]["builderStepId"], "s2")
+        self.assertEqual(sent[1]["metric"], {"value": 3, "label": "findings"})
+        self.assertEqual(sent[1]["writes"], ["reports/"])

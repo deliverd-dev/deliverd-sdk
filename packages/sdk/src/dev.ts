@@ -658,6 +658,29 @@ export function developmentFetch(options: DevelopmentOptions = {}): typeof globa
       return json(pack);
     }
 
+    /*
+     * A run's steps in development: kept nowhere and drawn nowhere, so the
+     * answer is the step echoed back as the server would keep it. Enough for
+     * `flow.track()` to run offline unchanged.
+     */
+    const stepsMatch = /^\/flows\/([^/]+)\/steps$/.exec(path);
+    if (stepsMatch && method === "POST") {
+      const b = (body ?? {}) as Record<string, unknown>;
+      const now = new Date().toISOString();
+      const io = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? { target: x, kind: "record", count: 1, note: null } : { kind: "record", count: 1, note: null, ...(x as object) }));
+      return json({
+        flowId: stepsMatch[1],
+        step: {
+          key: b.key, position: 0, title: b.title, skill: b.skill ?? null, builderStepId: b.builderStepId ?? null, status: b.status ?? "running",
+          startedAt: b.startedAt ?? now, finishedAt: b.finishedAt ?? null, metricValue: (b.metric as { value?: number } | undefined)?.value ?? null,
+          metricLabel: (b.metric as { label?: string } | undefined)?.label ?? null, summary: b.summary ?? null, approvalId: b.approvalId ?? null,
+          gateId: b.gateId ?? null, reads: io(b.reads), writes: io(b.writes), updatedAt: now,
+        },
+        steps: 1,
+        runUrl: null,
+      });
+    }
+
     const flowMatch = /^\/flows\/([^/]+)(\/complete|\/cancel)?$/.exec(path);
     if (flowMatch) {
       const flow = flowStore.get(flowMatch[1]!);

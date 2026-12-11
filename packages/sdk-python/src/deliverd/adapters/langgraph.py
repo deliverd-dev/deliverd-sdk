@@ -79,10 +79,11 @@ a dict), and the resume value is a plain dict. Shapes follow
 
 from __future__ import annotations
 
+import functools
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 from ..duration import Duration, duration_seconds
 from ._shared import (
@@ -108,6 +109,7 @@ __all__ = [
     "resume_from_callback",
     "answer_interrupts",
     "answer_interrupts_async",
+    "track_node",
 ]
 
 #: Every node request's ``external_id`` starts with this; the thread and step
@@ -458,3 +460,50 @@ async def answer_interrupts_async(
     held = _held_calls(interrupts, thread_id)
     outcomes = await asyncio.gather(*(decide_async(h.call, deliverd, options) for h in held))
     return _answer(held, list(outcomes))
+
+
+# ── the run view ─────────────────────────────────────────────────────────────
+
+
+def track_node(
+    flow: Any,
+    node: Callable[..., Any],
+    *,
+    title: Optional[str] = None,
+    builder_step_id: Optional[str] = None,
+    key: Optional[Union[str, Callable[[Any], str]]] = None,
+    describe: Optional[Callable[[Any, Any], Mapping[str, Any]]] = None,
+) -> Callable[..., Any]:
+    """Wrap a node so each run of it is a step on the run view::
+
+        graph.add_node("baseline", track_node(flow, baseline, builder_step_id="s2",
+                       describe=lambda state, out: {"metric": (len(out["findings"]), "findings")}))
+
+    Recorded as running when the node starts and done (or failed) when it
+    returns, under the node's name. LangGraph runs a node again from its
+    first line when it resumes, and the same key updates the same card, so a
+    resumed node does not draw twice. In a loop, pass ``key`` as a function
+    of the state to give each round its own card. ``describe`` turns the
+    state and what the node returned into ``metric`` (a number, or a
+    ``(number, label)`` pair), ``summary``, ``reads`` and ``writes``.
+    """
+    name = getattr(node, "__name__", "step")
+
+    @functools.wraps(node)
+    def wrapped(state: Any, *args: Any, **kwargs: Any) -> Any:
+        step_key = key(state) if callable(key) else (key or name)
+        with flow.track(step_key, title or name.replace("_", " ").capitalize(), skill=name, builder_step_id=builder_step_id) as step:
+            out = node(state, *args, **kwargs)
+            if describe is not None:
+                about = dict(describe(state, out) or {})
+                metric = about.get("metric")
+                if isinstance(metric, tuple):
+                    step.metric(metric[0], metric[1] if len(metric) > 1 else None)
+                elif isinstance(metric, (int, float)):
+                    step.metric(metric)
+                step.summary = about.get("summary", step.summary)
+                step.reads.extend(about.get("reads", []))
+                step.writes.extend(about.get("writes", []))
+            return out
+
+    return wrapped

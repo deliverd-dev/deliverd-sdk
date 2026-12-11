@@ -825,6 +825,12 @@ def development_transport(options: Optional[DevelopmentOptions] = None) -> Trans
                     404,
                 )
             action = parts[2] if len(parts) > 2 else None
+            if method == "POST" and action == "steps":
+                # Kept nowhere and drawn nowhere: the step echoed back as the
+                # server would keep it, so `flow.track()` runs offline unchanged.
+                step = dict(payload or {})
+                step.setdefault("status", "running")
+                return reply({"flowId": parts[1], "step": step, "steps": 1, "runUrl": None})
             if method == "POST" and action in ("complete", "cancel"):
                 if flow["status"] != "open":
                     return reply(

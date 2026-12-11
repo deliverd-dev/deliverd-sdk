@@ -1,6 +1,6 @@
 import { listOrCollect, type PageOf } from "./paging.js";
 import type { HttpClient } from "./http.js";
-import type { CreateFlowInput, EvidencePack, FlowData, ListFlowsInput } from "./types.js";
+import type { CreateFlowInput, EvidencePack, FlowData, ListFlowsInput, RecordedStep, RunStep } from "./types.js";
 /*
  * Type-only, and therefore erased: `index.ts` imports this file at runtime,
  * and a value import back would be a cycle. What the handle needs from the
@@ -111,6 +111,44 @@ export class Flow {
       path: `/flows/${this.data.id}/evidence`,
       signal,
     });
+  }
+
+  /**
+   * Say what this run is doing: one step, for the run view. Send the same
+   * `key` again as the step moves on (running, then done) and it updates in
+   * place. Names and numbers only: never a prompt, an answer or personal data.
+   */
+  step(step: RunStep, signal?: AbortSignal): Promise<RecordedStep> {
+    return this.http.request<RecordedStep>({
+      method: "POST",
+      path: `/flows/${this.data.id}/steps`,
+      body: step,
+      signal,
+    });
+  }
+
+  /**
+   * Run `work` as one step: recorded as running when it starts, then done
+   * with how long it took, or failed if it throws (and the error rethrown).
+   * `describe` turns what `work` returned into the step's number, line and
+   * writes. A step that cannot be recorded never stops the work: the run
+   * view is a view, not a gate.
+   */
+  async track<T>(
+    step: Omit<RunStep, "status" | "startedAt" | "finishedAt">,
+    work: () => Promise<T>,
+    describe?: (result: T) => Partial<Pick<RunStep, "metric" | "summary" | "reads" | "writes" | "approvalId" | "gateId">>
+  ): Promise<T> {
+    const startedAt = new Date().toISOString();
+    await this.step({ ...step, status: "running", startedAt }).catch(() => undefined);
+    try {
+      const result = await work();
+      await this.step({ ...step, ...(describe ? describe(result) : {}), status: "done", startedAt, finishedAt: new Date().toISOString() }).catch(() => undefined);
+      return result;
+    } catch (err) {
+      await this.step({ ...step, status: "failed", startedAt, finishedAt: new Date().toISOString() }).catch(() => undefined);
+      throw err;
+    }
   }
 
   /**

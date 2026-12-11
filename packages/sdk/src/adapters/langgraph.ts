@@ -1,5 +1,5 @@
 import { durationMs, type Duration } from "../duration.js";
-import type { ApprovalFactor, ApprovalRisk, CallbackEnvelope, FieldChange } from "../types.js";
+import type { ApprovalFactor, ApprovalRisk, CallbackEnvelope, FieldChange, RunStep } from "../types.js";
 
 /**
  * LangGraph: pause a graph on a person's decision, and wake it with a
@@ -200,3 +200,53 @@ export function resumeFromCallback(
   };
 }
 
+
+/* ── The run view ──────────────────────────────────────────────────────── */
+
+/** What `trackNode` needs of a flow: its `track`. A `Flow` from `deliverd.flows` is one. */
+export interface TrackingFlow {
+  track<T>(
+    step: Omit<RunStep, "status" | "startedAt" | "finishedAt">,
+    work: () => Promise<T>,
+    describe?: (result: T) => Partial<Pick<RunStep, "metric" | "summary" | "reads" | "writes" | "approvalId" | "gateId">>
+  ): Promise<T>;
+}
+
+/**
+ * Wrap a node so each run of it is a step on the run view:
+ *
+ *     graph.addNode("baseline", trackNode(flow, "baseline", baseline, {
+ *       builderStepId: "s2",
+ *       describe: (_state, out) => ({ metric: { value: out.findings.length, label: "findings" } }),
+ *     }));
+ *
+ * Running when the node starts, done or failed when it returns. LangGraph
+ * runs a node again from its first line when it resumes, and the same key
+ * updates the same card, so a resumed node does not draw twice. In a loop,
+ * pass `key` as a function of the state to give each round its own card.
+ * A step that cannot be recorded never stops the node.
+ */
+export function trackNode<S, R, A extends unknown[]>(
+  flow: TrackingFlow,
+  name: string,
+  node: (state: S, ...rest: A) => R | Promise<R>,
+  options: {
+    title?: string;
+    builderStepId?: string;
+    key?: string | ((state: S) => string);
+    describe?: (state: S, result: R) => Partial<Pick<RunStep, "metric" | "summary" | "reads" | "writes">>;
+  } = {}
+): (state: S, ...rest: A) => Promise<R> {
+  const title = options.title ?? name.replace(/[_-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return (state: S, ...rest: A) =>
+    flow.track(
+      {
+        key: typeof options.key === "function" ? options.key(state) : (options.key ?? name),
+        title,
+        skill: name,
+        ...(options.builderStepId ? { builderStepId: options.builderStepId } : {}),
+      },
+      async () => node(state, ...rest),
+      options.describe ? (result) => options.describe!(state, result) : undefined
+    );
+}

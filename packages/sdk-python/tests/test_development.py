@@ -154,6 +154,46 @@ class TheOtherVerbs(unittest.TestCase):
         self.assertIn("Do not hand this to anybody", pack.integrity["doesNotCover"])
         self.assertTrue(flow.close().complete)
 
+    def test_a_run_reports_its_steps_offline(self):
+        """`flow.track()` around a block: running, then done with what it found."""
+        c = client()
+        flow = c.flows.create(title="Design system check")
+        sent = []
+        http = flow._http
+        real = http.request
+
+        def watch(method, path, body=None, **kw):
+            if path.endswith("/steps"):
+                sent.append(body)
+            return real(method, path, body=body, **kw)
+
+        http.request = watch
+        with flow.track("baseline", "Baseline", skill="ds-check") as step:
+            step.metric(14, "findings")
+            step.writes.append("reports/")
+        self.assertEqual([b["status"] for b in sent], ["running", "done"])
+        self.assertEqual(sent[1]["metric"], {"value": 14, "label": "findings"})
+        self.assertEqual(sent[1]["writes"], ["reports/"])
+        self.assertEqual(sent[1]["startedAt"], sent[0]["startedAt"])
+        self.assertIn("finishedAt", sent[1])
+
+    def test_a_failing_step_is_recorded_and_the_error_goes_on(self):
+        c = client()
+        flow = c.flows.create(title="Design system check")
+        statuses = []
+        real = flow._http.request
+
+        def watch(method, path, body=None, **kw):
+            if path.endswith("/steps"):
+                statuses.append(body["status"])
+            return real(method, path, body=body, **kw)
+
+        flow._http.request = watch
+        with self.assertRaises(RuntimeError):
+            with flow.track("verify", "Verify"):
+                raise RuntimeError("figma down")
+        self.assertEqual(statuses, ["running", "failed"])
+
     def test_publish_is_refused_rather_than_faked(self):
         """The one verb development mode will not pretend to do.
 

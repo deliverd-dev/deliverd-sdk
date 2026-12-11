@@ -468,6 +468,14 @@ class AsyncFlow:
         """Ask for judgement, inside this flow."""
         return await asyncio.to_thread(partial(self._sync.review, **kwargs))
 
+    async def step(self, key: str, title: str, skill: Optional[str] = None, builder_step_id: Optional[str] = None, status: str = 'running', started_at: Optional[str] = None, finished_at: Optional[str] = None, metric: Optional[Dict[str, Any]] = None, summary: Optional[str] = None, approval_id: Optional[str] = None, gate_id: Optional[str] = None, reads: Optional[Sequence[Union[str, Dict[str, Any]]]] = None, writes: Optional[Sequence[Union[str, Dict[str, Any]]]] = None) -> Dict[str, Any]:
+        """Say what this run is doing: one step, for the run view."""
+        return await asyncio.to_thread(partial(self._sync.step, key=key, title=title, skill=skill, builder_step_id=builder_step_id, status=status, started_at=started_at, finished_at=finished_at, metric=metric, summary=summary, approval_id=approval_id, gate_id=gate_id, reads=reads, writes=writes))
+
+    async def track(self, key: str, title: str, skill: Optional[str] = None, builder_step_id: Optional[str] = None) -> TrackedStep:
+        """Run a block as one step::"""
+        return await asyncio.to_thread(partial(self._sync.track, key=key, title=title, skill=skill, builder_step_id=builder_step_id))
+
 
 class AsyncTask:
     """Task, awaited."""

@@ -68,6 +68,7 @@ PUBLISHED_TO_PYPI = (
     "0.32.0",
     "0.32.1",
     "0.33.0",
+    "0.34.0",
 )
 """In release order. The last entry is what ``pip install deliverd`` gets."""
 

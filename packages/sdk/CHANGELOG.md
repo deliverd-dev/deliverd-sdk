@@ -2,6 +2,23 @@
 
 > **Now published from a public repository. From 0.26.0, `@deliverd/sdk` is built and released from [deliverd-dev/deliverd-sdk](https://github.com/deliverd-dev/deliverd-sdk), Deliverd's public SDK repository, by GitHub Actions with npm's trusted publishing, so each release carries provenance linking it to the commit and workflow that built it. Versions up to 0.25.1 were published from a private repository under a single developer's account. Deliverd is growing, and as a company that supports open source it no longer made sense to keep it there: the source is now public, under the MIT licence. If npm shows a change of provenance or source repository at 0.26.0, this is why.**
 
+## 0.46.0
+
+A minor, for an addition. 0.45.0 went to npm on 11 December 2026 from
+deliverd-sdk 63dea26; this was opened as 0.45.1.
+
+### Added
+
+- **Who the agent acts for.** `deliverd.chain.delegate(subAgentId)` gets a
+  token for a sub-agent you start, `deliverd.chain.actFor(personToken)` a
+  token that names the person you act for (their OAuth token or a start code
+  they made), and `deliverd.chain.chainToken(audience)` a signed chain token
+  for a service you call. For organisations with the agent chain.
+- **Stated or estimated.** `sources` on an approval says which values of
+  `input` the agent took from what it read (`stated`) and which it worked out
+  (`estimated`). The approver sees the mark next to each value, and the
+  approval returns it as `sources`.
+
 ## 0.45.0
 
 A minor, for an addition. 0.44.0 went to npm on 23 November 2026 from
@@ -17,15 +34,6 @@ deliverd-sdk 463d688; this was opened as 0.44.1.
   only. A step that cannot be recorded never stops the work.
 - **`trackNode`** in `@deliverd/sdk/adapters`: wrap a LangGraph node and each
   run of it is a step, under the node's name.
-- **Who the agent acts for.** `deliverd.chain.delegate(subAgentId)` gets a
-  token for a sub-agent you start, `deliverd.chain.actFor(personToken)` a
-  token that names the person you act for (their OAuth token or a start code
-  they made), and `deliverd.chain.chainToken(audience)` a signed chain token
-  for a service you call. For organisations with the agent chain.
-- **Stated or estimated.** `sources` on an approval says which values of
-  `input` the agent took from what it read (`stated`) and which it worked out
-  (`estimated`). The approver sees the mark next to each value, and the
-  approval returns it as `sources`.
 
 ## 0.44.0
 

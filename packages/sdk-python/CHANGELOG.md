@@ -2,6 +2,23 @@
 
 > **Now published from a public repository. From 0.19.0, `deliverd` is built and released from [deliverd-dev/deliverd-sdk](https://github.com/deliverd-dev/deliverd-sdk), Deliverd's public SDK repository, by GitHub Actions with PyPI's trusted publishing, so each release carries provenance linking it to the commit and workflow that built it. Versions up to 0.18.1 were published from a private repository under a single developer's account. Deliverd is growing, and as a company that supports open source it no longer made sense to keep it there: the source is now public, under the MIT licence. If PyPI shows a change of provenance or source repository at 0.19.0, this is why.**
 
+## 0.36.0
+
+A minor, for an addition. 0.35.0 went to PyPI on 11 December 2026 from
+deliverd-sdk 63dea26.
+
+### Added
+
+- **Who the agent acts for.** `deliverd.chain.delegate(sub_agent_id)` gets a
+  token for a sub-agent you start, `deliverd.chain.act_for(person_token)` a
+  token that names the person you act for (their OAuth token or a start code
+  they made), and `deliverd.chain.chain_token(audience)` a signed chain token
+  for a service you call. For organisations with the agent chain.
+- **Stated or estimated.** `sources=` on `approve()` and
+  `approvals.create()` says which values of `input` the agent took from what
+  it read (`"stated"`) and which it worked out (`"estimated"`). The approver
+  sees the mark next to each value, and `ApprovalData.sources` returns it.
+
 ## 0.35.0
 
 A minor, for an addition. 0.34.0 went to PyPI on 8 December 2026 from
@@ -17,15 +34,6 @@ deliverd-sdk 0e55c0c.
   numbers only. A step that cannot be recorded never stops the work.
 - **`track_node`** in `deliverd.adapters.langgraph`: wrap a LangGraph node and
   each run of it is a step, under the node's name.
-- **Who the agent acts for.** `deliverd.chain.delegate(sub_agent_id)` gets a
-  token for a sub-agent you start, `deliverd.chain.act_for(person_token)` a
-  token that names the person you act for (their OAuth token or a start code
-  they made), and `deliverd.chain.chain_token(audience)` a signed chain token
-  for a service you call. For organisations with the agent chain.
-- **Stated or estimated.** `sources=` on `approve()` and
-  `approvals.create()` says which values of `input` the agent took from what
-  it read (`"stated"`) and which it worked out (`"estimated"`). The approver
-  sees the mark next to each value, and `ApprovalData.sources` returns it.
 
 ## 0.34.0
 

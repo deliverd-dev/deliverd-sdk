@@ -31,6 +31,18 @@ Both MIT. The client needs nothing beyond .NET; the adapter adds
 `Microsoft.Agents.AI`, and answers Agent Framework's tool approvals with a
 person's decision.
 
+### Paperclip plugin
+
+| Package | Install | Source |
+|---|---|---|
+| Paperclip plugin | `paperclipai plugin install @deliverd/paperclip-plugin` | [`packages/paperclip-plugin`](packages/paperclip-plugin) |
+
+MIT. For [Paperclip](https://github.com/paperclipai/paperclip), the
+open-source orchestrator for companies of AI agents: its approvals are decided
+in Deliverd and written back, its agents get Deliverd's gate and approval
+tools, and an agent is paused when its Deliverd budget says stop. Not made or
+endorsed by Paperclip's authors.
+
 ### Deliverd Screen: a pre-send check for every prompt
 
 It finds personal data, secrets and your own confidential terms in text

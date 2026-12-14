@@ -1,0 +1,51 @@
+name: Publish Paperclip plugin (npm)
+
+# Tag-driven, like the other packages: publishing is a deliberate act.
+on:
+  push:
+    tags:
+      - "paperclip-v*"
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@deliverd/paperclip-plugin
+    permissions:
+      contents: read
+      # Trusted Publishing: no token stored anywhere. npm sets a trusted
+      # publisher only on a package that exists, so the first 0.1.0 is
+      # published once by an owner of the @deliverd scope
+      # (`npm publish --access public` in packages/paperclip-plugin); then,
+      # under @deliverd/paperclip-plugin → Settings → Trusted Publisher:
+      # deliverd-dev/deliverd-sdk, workflow `publish-paperclip-npm.yml`,
+      # environment `npm`.
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/paperclip-plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@latest
+      # Standalone: plain JavaScript with its own lockfile, outside the pnpm workspace.
+      - run: npm ci
+      # The plugin's tests run it in Paperclip's own test harness against a fake Deliverd.
+      - run: npm test
+      - name: The tag and the version must agree
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF#refs/tags/paperclip-v}"
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "Tag says $TAG, package.json says $VERSION."
+            exit 1
+          fi
+      - name: Show what will be published
+        run: npm pack --dry-run
+      - run: npm publish --access public

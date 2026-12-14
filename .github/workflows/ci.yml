@@ -30,6 +30,19 @@ jobs:
       # nothing, so the name has to be the real one.
       - run: pnpm --filter deliverd build
 
+  paperclip-plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/paperclip-plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
   python:
     runs-on: ubuntu-latest
     steps:

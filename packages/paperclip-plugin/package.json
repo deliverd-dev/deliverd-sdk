@@ -1,0 +1,44 @@
+{
+  "name": "@deliverd/paperclip-plugin",
+  "version": "0.1.0",
+  "description": "Decide Paperclip approvals in Deliverd, give Paperclip agents Deliverd's gate and approval tools, and hold their spend to a Deliverd budget.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deliverd-dev/deliverd-sdk.git",
+    "directory": "packages/paperclip-plugin"
+  },
+  "homepage": "https://github.com/deliverd-dev/deliverd-sdk/tree/main/packages/paperclip-plugin",
+  "keywords": [
+    "paperclip",
+    "paperclip-plugin",
+    "deliverd",
+    "approvals",
+    "human-in-the-loop",
+    "ai-agents"
+  ],
+  "type": "module",
+  "main": "./src/worker.js",
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "paperclipPlugin": {
+    "manifest": "./src/manifest.js",
+    "worker": "./src/worker.js"
+  },
+  "dependencies": {
+    "@paperclipai/plugin-sdk": "2026.1207.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

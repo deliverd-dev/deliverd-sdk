@@ -38,7 +38,6 @@
     "@paperclipai/plugin-sdk": "2026.1207.0"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   }
 }

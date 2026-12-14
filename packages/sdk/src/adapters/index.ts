@@ -34,6 +34,8 @@ export { approveInGraph, resumeFromCallback, trackNode } from "./langgraph.js";
 export type { DeliverdInterruptValue, GraphApprovalRecord, GraphApprover, GraphDecision, TrackingFlow } from "./langgraph.js";
 export { generateWithDeliverdApprovals, pendingMastraApproval, resolveMastraApproval } from "./mastra.js";
 export type { MastraApprovingAgent, MastraOutput } from "./mastra.js";
+export { generateWithDeliverdInterrupts, pendingGenkitInterrupts, resolveGenkitInterrupts } from "./genkit.js";
+export type { GenkitInterrupt, GenkitResponse, GenkitResume } from "./genkit.js";
 export { deliverdPermissionRequest, resolveOpenRouterApprovals } from "./openrouter.js";
 export type {
   OpenRouterHookContext,

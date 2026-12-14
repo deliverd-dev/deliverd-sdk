@@ -18,6 +18,11 @@ deliverd-sdk 63dea26; this was opened as 0.45.1.
   `input` the agent took from what it read (`stated`) and which it worked out
   (`estimated`). The approver sees the mark next to each value, and the
   approval returns it as `sources`.
+- **Genkit.** `generateWithDeliverdInterrupts` answers a Genkit turn that
+  paused on a tool's `interrupt()`: approved, the tool is restarted with
+  `resumed.toolApproved` (and the approver's corrected values); declined, it
+  answers with the person's reason. `resolveGenkitInterrupts` does one round,
+  and `pendingGenkitInterrupts` lists what a response is waiting on.
 
 ## 0.45.0
 

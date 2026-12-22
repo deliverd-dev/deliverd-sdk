@@ -217,3 +217,65 @@ export function names(options: NamesOptions = {}): SpanDetector {
   );
   return detect;
 }
+
+/* ── Meaning (December 2026) ──────────────────────────────────────────────── */
+
+/** The model `zeroShot()` uses unless told otherwise: a small natural-language-inference model, about 90 MB quantised. Check its licence before you ship it. */
+export const DEFAULT_MEANING_MODEL = "Xenova/nli-deberta-v3-xsmall";
+
+type ZeroShotPipeline = (text: string, labels: string[], options?: object) => Promise<{ labels: string[]; scores: number[] }>;
+
+export interface ZeroShotOptions {
+  /** A Hugging Face zero-shot-classification model that transformers.js can run. Default `DEFAULT_MEANING_MODEL`. */
+  model?: string;
+  /** How a topic is put to the model. Default "This text is about {}." */
+  hypothesis?: string;
+  onLoad?: (model: string) => void;
+  /** Loads the pipeline. Default transformers.js's `pipeline("zero-shot-classification", model)`. */
+  load?: (model: string) => Promise<ZeroShotPipeline>;
+}
+
+/**
+ * What a text is about, judged by a small model on this machine, for
+ * `screen(text, { meaning: { classify: zeroShot(), rules } })`. Each topic is
+ * scored on its own (multi-label), so a text can be about two things.
+ *
+ * ```ts
+ * // npm install @huggingface/transformers
+ * import { screen } from "@deliverd/screen";
+ * import { zeroShot } from "@deliverd/screen/adapters";
+ *
+ * const meaning = { classify: zeroShot(), rules: [{ topic: "unreleased product plans", action: "ask" as const }] };
+ * const checked = await screen(draft, { meaning });
+ * ```
+ *
+ * The first call downloads the model once; after that nothing leaves the
+ * machine. A model judging meaning is wrong some of the time: start with
+ * `note`, look at what it flags, then move a rule to `ask`.
+ */
+export function zeroShot(options: ZeroShotOptions = {}): (text: string, topics: readonly string[]) => Promise<{ topic: string; score: number }[]> {
+  const model = options.model ?? DEFAULT_MEANING_MODEL;
+  let loading: Promise<ZeroShotPipeline> | null = null;
+  const load = async (): Promise<ZeroShotPipeline> => {
+    if (options.load) {
+      options.onLoad?.(model);
+      return options.load(model);
+    }
+    const specifier = "@huggingface/transformers";
+    let mod: { pipeline: (task: string, model: string, options?: object) => Promise<ZeroShotPipeline> };
+    try {
+      mod = (await import(specifier)) as typeof mod;
+    } catch {
+      throw new Error("zeroShot() runs a model with transformers.js. Install it beside @deliverd/screen: npm install @huggingface/transformers");
+    }
+    options.onLoad?.(model);
+    return mod.pipeline("zero-shot-classification", model, { dtype: "q8" });
+  };
+  return async (text, topics) => {
+    if (!topics.length) return [];
+    loading ??= load();
+    const run = await loading;
+    const out = await run(text, [...topics], { multi_label: true, hypothesis_template: options.hypothesis ?? "This text is about {}." });
+    return out.labels.map((topic, i) => ({ topic, score: out.scores[i] ?? 0 }));
+  };
+}

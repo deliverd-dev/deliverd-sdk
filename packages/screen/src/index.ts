@@ -53,9 +53,11 @@ import {
 import { applyPurview, type PurviewOutcome } from "./purview-rules.js";
 import type { PurviewCheck } from "./purview.js";
 
+import { applyMeaning, meaningOf, type MeaningMatch, type MeaningOptions } from "./meaning.js";
 export * from "./data-screen.js";
 export { entraAppToken, purviewCheck, type EntraAppTokenOptions, type PurviewCheck, type PurviewCheckOptions } from "./purview.js";
 export type { PurviewOnUnavailable, PurviewOutcome, PurviewRestriction } from "./purview-rules.js";
+export { applyMeaning, meaningOf, meaningRulesProblems, MEANING_ACTIONS, type MeaningAction, type MeaningClassifier, type MeaningMatch, type MeaningOptions, type MeaningRule } from "./meaning.js";
 
 /** What the model the text is going to may receive. */
 export interface ScreenAllowance {
@@ -85,6 +87,12 @@ export interface ScreenOptions {
    * an ask, which nobody here can answer.
    */
   purview?: PurviewCheck;
+  /**
+   * Topics your organisation does not want sent, judged by what the text
+   * means rather than by its words, with a classifier you run (`zeroShot()`
+   * in `@deliverd/screen/adapters`). The stricter answer wins.
+   */
+  meaning?: MeaningOptions;
 }
 
 export interface Screened {
@@ -107,6 +115,8 @@ export interface Screened {
   restore(answer: string): string;
   /** Microsoft Purview's answer, when `purview` was given. */
   purview: PurviewOutcome | null;
+  /** The meaning rules the text met, when `meaning` was given. Topics and scores only. */
+  meaning: MeaningMatch[] | null;
 }
 
 /** Find what is in a text, whatever it is going to: the findings and their counts, no verdict. */
@@ -149,7 +159,8 @@ export async function screen(text: string, options: ScreenOptions = {}): Promise
     termClassificationOf(findings)
   );
   const purview = options.purview ? await options.purview(text) : null;
-  const held = applyPurview(assessment, purview);
+  const meaning = options.meaning ? await meaningOf(text, options.meaning) : null;
+  const held = applyMeaning(applyPurview(assessment, purview), meaning ?? []);
   const redaction = redactFor(text, findings, assessment);
   const replacements = held.verdict === "redact" ? redaction?.replacements ?? {} : {};
   const sent = held.verdict === "allow" ? text : held.verdict === "redact" ? redaction?.text ?? null : null;
@@ -164,5 +175,6 @@ export async function screen(text: string, options: ScreenOptions = {}): Promise
     replacements,
     restore: (answer: string) => restore(answer, replacements),
     purview,
+    meaning,
   };
 }

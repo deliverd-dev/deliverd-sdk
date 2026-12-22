@@ -40,7 +40,9 @@ export const FILE_OPERATIONS = ["list_folder", "find_files", "file_info", "read_
 /** Read as they are, no converter needed. */
 export const NATIVE_TEXT = { ".txt": "", ".md": "", ".markdown": "", ".log": "", ".csv": "csv", ".tsv": "tsv", ".json": "json", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".ini": "ini" };
 /** Read through the converter. */
-export const CONVERTED = [".docx", ".xlsx", ".xls", ".pptx", ".pdf", ".html", ".htm", ".msg", ".epub"];
+/** Scans and photos: read by the converter's OCR (converter 0.2, December 2026). */
+export const IMAGES = [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"];
+export const CONVERTED = [".docx", ".xlsx", ".xls", ".pptx", ".pdf", ".html", ".htm", ".msg", ".epub", ...IMAGES];
 /** Never read, whatever a rule says: mailboxes, programs, keys and password stores. */
 export const ALWAYS_BLOCKED = [".pst", ".ost", ".exe", ".dll", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".lnk", ".pfx", ".p12", ".pem", ".key", ".kdbx"];
 export const PAGE_CHARS = 40_000;
@@ -76,6 +78,7 @@ export function filesProblems(files) {
   if (files.maxFileMb !== undefined && !(Number.isFinite(files.maxFileMb) && files.maxFileMb > 0 && files.maxFileMb <= 200)) problems.push("`files.maxFileMb` is between 1 and 200.");
   if (files.blockedTypes !== undefined && !(Array.isArray(files.blockedTypes) && files.blockedTypes.every((t) => /^\.[a-z0-9]{1,10}$/.test(t)))) problems.push("`files.blockedTypes` is a list such as [\".zip\", \".bak\"].");
   if (files.screening !== undefined && !["redact", "off"].includes(files.screening)) problems.push("`files.screening` is redact (the default) or off.");
+  if (files.meaning !== undefined) problems.push(...meaningProblems(files.meaning));
   return problems;
 }
 
@@ -115,7 +118,7 @@ export function fileTools(files) {
         inputSchema: { type: "object", required: ["path"], properties: { path: PATH_FIELD } },
       },
       read_as_markdown: {
-        description: `Reads one file from ${where} as markdown: Word, Excel, PowerPoint, PDF, HTML, email, text, CSV and JSON. Long files come in pages; ask for the next page when told there is one. Read only.`,
+        description: `Reads one file from ${where} as markdown: Word, Excel, PowerPoint, PDF, HTML, email, text, CSV and JSON, and scans and photos by OCR where the converter offers it. Long files come in pages; ask for the next page when told there is one. Read only.`,
         inputSchema: { type: "object", required: ["path"], properties: { path: PATH_FIELD, page: { type: "integer", minimum: 1, maximum: 10000 } } },
       },
     };
@@ -311,7 +314,25 @@ async function convert(buf, ext, files, fetchImpl) {
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw fileError(`the converter could not read it (${String(json.error ?? res.status).slice(0, 200)})`);
-  return String(json.markdown ?? "");
+  return { markdown: String(json.markdown ?? ""), ocr: ocrFacts(json.ocr) };
+}
+
+/**
+ * What the converter says it read by OCR (converter 0.2): which pages, and
+ * how sure the OCR engine was. Null when it read the file's own text.
+ */
+export function ocrFacts(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.pages) || raw.pages.length === 0) return null;
+  const pages = raw.pages.filter((p) => Number.isInteger(p) && p > 0).slice(0, 1000);
+  const confidence = typeof raw.confidence === "number" && raw.confidence >= 0 && raw.confidence <= 1 ? Math.round(raw.confidence * 100) / 100 : null;
+  return pages.length ? { pages, confidence, engine: String(raw.engine ?? "tesseract").slice(0, 40) } : null;
+}
+
+/** The head line's note on OCR: so a reader, a rule or a person knows to trust the text less. */
+export function ocrNote(ocr) {
+  if (!ocr) return "";
+  const pages = ocr.pages.length > 8 ? `${ocr.pages.length} pages` : `page${ocr.pages.length === 1 ? "" : "s"} ${ocr.pages.join(", ")}`;
+  return ` · ${pages} read by OCR${ocr.confidence !== null ? ` (${Math.round(ocr.confidence * 100)}% sure)` : ""}, so check names and numbers`;
 }
 
 /**
@@ -505,12 +526,15 @@ export async function callFileTool({ config, tool, args, caller, sessionId, rpcI
     } else {
       let fileSha256 = pre.cached?.fileSha256;
       let markdown = pre.cached?.markdown;
+      let ocr = pre.cached?.ocr ?? null;
       if (typeof markdown !== "string") {
         const buf = pre.buf ?? (await readFile(target.real));
         fileSha256 = sha256(buf);
-        markdown = pre.facts.type in NATIVE_TEXT ? nativeMarkdown(buf, pre.facts.type) : await convert(buf, pre.facts.type, files, fetchImpl);
-        cache.put(pre.key, { size: pre.st.size, mtimeMs: pre.st.mtimeMs, fileSha256, label: pre.facts.sensitivityLabel ?? null, protected: false, markdown });
+        if (pre.facts.type in NATIVE_TEXT) markdown = nativeMarkdown(buf, pre.facts.type);
+        else ({ markdown, ocr } = await convert(buf, pre.facts.type, files, fetchImpl));
+        cache.put(pre.key, { size: pre.st.size, mtimeMs: pre.st.mtimeMs, fileSha256, label: pre.facts.sensitivityLabel ?? null, protected: false, markdown, ...(ocr ? { ocr } : {}) });
       }
+      if (ocr) record.ocr = { pages: ocr.pages.length, confidence: ocr.confidence };
       record.fileSha256 = fileSha256;
       record.markdownSha256 = sha256(markdown);
       record.sizeBytes = pre.st.size;
@@ -521,7 +545,7 @@ export async function callFileTool({ config, tool, args, caller, sessionId, rpcI
       else {
         if (!screen) throw fileError("screening is on but @deliverd/screen is not installed, so nothing is read");
         const s = await screen(markdown);
-        record.screening = { verdict: s.verdict, counts: s.counts };
+        record.screening = { verdict: s.verdict, counts: s.counts, ...(s.meaning?.length ? { topics: s.meaning.map((m) => ({ topic: m.topic, score: m.score, action: m.action })) } : {}) };
         if (s.verdict === "deny" || s.verdict === "ask" || typeof s.text !== "string") throw fileError(`screening held it back (${(s.reasons ?? []).slice(0, 2).join(" ") || s.verdict})`);
         markdown = s.text;
       }
@@ -530,7 +554,7 @@ export async function callFileTool({ config, tool, args, caller, sessionId, rpcI
       record.page = page;
       record.pages = pages;
       const body = markdown.slice((page - 1) * PAGE_CHARS, page * PAGE_CHARS);
-      const head = `<!-- ${root.name}:${target.rel} · page ${page} of ${pages}${record.screening.verdict === "redact" ? " · some details were redacted by screening" : ""} -->`;
+      const head = `<!-- ${root.name}:${target.rel} · page ${page} of ${pages}${ocrNote(ocr)}${record.screening.verdict === "redact" ? " · some details were redacted by screening" : ""} -->`;
       text = `${head}\n${body}${page < pages ? `\n\n[There is more. Call ${tool.name} again with page ${page + 1}.]` : ""}`;
     }
   } catch (error) {
@@ -555,15 +579,51 @@ export async function callFileTool({ config, tool, args, caller, sessionId, rpcI
   };
 }
 
+/**
+ * `files.meaning` (December 2026): topics the organisation does not want read
+ * out of a share, judged by what a file means, such as
+ * {"rules": [{"topic": "board minutes", "action": "ask"}], "model": "Xenova/nli-deberta-v3-xsmall"}.
+ * The model runs in the runtime (transformers.js); nothing leaves it.
+ */
+export function meaningProblems(meaning) {
+  if (!meaning || typeof meaning !== "object" || Array.isArray(meaning)) return ["`files.meaning` is {\"rules\": [{\"topic\": \"board minutes\", \"action\": \"ask\"}]}."];
+  const out = [];
+  const rules = Array.isArray(meaning.rules) ? meaning.rules : null;
+  if (!rules || rules.length === 0 || rules.length > 20) out.push("`files.meaning.rules` lists 1 to 20 topics, each {\"topic\", \"action\": \"note\" | \"ask\" | \"deny\"}.");
+  for (const [i, r] of (rules ?? []).entries()) {
+    if (typeof r?.topic !== "string" || !r.topic.trim() || r.topic.length > 200) out.push(`files.meaning.rules[${i}]: \`topic\` is up to 200 characters.`);
+    if (!["note", "ask", "deny"].includes(r?.action)) out.push(`files.meaning.rules[${i}]: \`action\` is note, ask or deny.`);
+    if (r?.minScore !== undefined && !(typeof r.minScore === "number" && r.minScore > 0 && r.minScore <= 1)) out.push(`files.meaning.rules[${i}]: \`minScore\` is above 0 and at most 1.`);
+  }
+  if (meaning.model !== undefined && (typeof meaning.model !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(meaning.model))) out.push("`files.meaning.model` is a Hugging Face model id, such as Xenova/nli-deberta-v3-xsmall.");
+  return out;
+}
+
 /** The screening function the runtime uses: @deliverd/screen, if installed. Null when it is not. */
-export async function loadScreen(files) {
+export async function loadScreen(files, importScreen = (name) => import(name)) {
   if (files?.screening === "off") return null;
+  let mod;
   try {
-    const mod = await import("@deliverd/screen");
-    const terms = Array.isArray(files?.terms) ? files.terms : [];
-    return (text) => mod.screen(text, { model: "the agent", terms });
+    mod = await importScreen("@deliverd/screen");
   } catch {
     return null;
   }
+  const terms = Array.isArray(files?.terms) ? files.terms : [];
+  if (!files?.meaning) return (text) => mod.screen(text, { model: "the agent", terms });
+  // Meaning rules need @deliverd/screen 0.4: an older one would ignore them, so nothing is read instead.
+  let classify = null;
+  try {
+    const adapters = await importScreen("@deliverd/screen/adapters");
+    if (typeof mod.meaningOf === "function" && typeof adapters.zeroShot === "function") classify = adapters.zeroShot(files.meaning.model ? { model: files.meaning.model } : {});
+  } catch {
+    classify = null;
+  }
+  if (!classify) {
+    return async () => {
+      throw fileError("files.meaning is set, but the installed @deliverd/screen cannot judge meaning (it needs 0.4 or later)");
+    };
+  }
+  const meaning = { classify, rules: files.meaning.rules };
+  return (text) => mod.screen(text, { model: "the agent", terms, meaning });
 }
 

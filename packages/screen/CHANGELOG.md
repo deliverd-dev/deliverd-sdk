@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- **Screen by what text means, not only by what it contains.** Name the
+  topics your organisation does not want sent, such as "unreleased product
+  plans" or "board minutes", and whether to note, ask or refuse:
+  `screen(text, { meaning: { classify: zeroShot(), rules } })`. Patterns cannot
+  tell a plan written in plain words from a harmless note; a small model can.
+  `zeroShot()` in `@deliverd/screen/adapters` runs a natural-language-inference
+  model on this machine with transformers.js, so the text still goes nowhere.
+  Long text is read in windows and the highest score counts. The stricter of
+  the patterns' answer and the meaning rules' answer wins, and the result's
+  `meaning` lists the topics met and how sure the model was.
+
 ## 0.3.1
 
 - **Microsoft Purview now applies its DLP rules to your app.** `purviewCheck()`

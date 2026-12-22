@@ -11,6 +11,15 @@
 //       runs) and drafts a model of the application: entities, relations,
 //       filters and actions. Learning again keeps what a person changed.
 //
+//   node cli.mjs learn --workbook pricing.xlsx|<SharePoint or OneDrive link> [--engine excel|libreoffice] [--application pricing] [--no-check]
+//       Reads an Excel workbook and drafts a model of what it does: models
+//       (inputs to outputs, worked out by its own formulas), and the tables
+//       and lists an agent may search. Then works each model out with the
+//       engine and compares with the values Excel saved. A link is read
+//       through Microsoft Graph: set GRAPH_ACCESS_TOKEN, or the runtime's
+//       Entra app with GRAPH_AUTH=app. Learning again keeps what a person
+//       changed.
+//
 //   node cli.mjs model [--tools gateway.json]
 //       The model in words, as the person confirming it reads it.
 //
@@ -22,6 +31,10 @@
 //   node cli.mjs draft --sql [--tools gateway.json]
 //       Drafts find_, get_ and action tools from the confirmed model. New and
 //       changed tools start off, as with --openapi.
+//
+//   node cli.mjs draft --workbook [--tools gateway.json]
+//       Drafts run_, find_, get_, add_ and update_ tools from the confirmed
+//       workbook model. New and changed tools start off.
 //
 //   node cli.mjs draft --wsdl service.wsdl [--tools gateway.json] [--application billing --base-url http://billing.internal]
 //       The same, for a SOAP service, from its WSDL 1.1 (a file or a URL).
@@ -55,6 +68,9 @@ import { loadScreen, mergeFileTools } from "./files.mjs";
 import { draftSoapTools } from "./soap.mjs";
 import { deliverdApi, start } from "./server.mjs";
 import { confirmModel, contextProposal, describeModel, draftSqlTools, learnModel, mergeModel } from "./sql.mjs";
+import { resolve as resolvePath, basename } from "node:path";
+import { checkModels, graphTokens, openWorkbook, resolveShareLink } from "./engine.mjs";
+import { confirmWorkbookModel, describeWorkbookModel, draftWorkbookTools, learnWorkbookModel, mergeWorkbookModel, whyWorkbookUnconfirmed, workbookContextProposal } from "./workbook.mjs";
 
 export function parseFlags(argv) {
   const flags = {};
@@ -95,7 +111,7 @@ export function revoke(config, name) {
 }
 
 export function describe(config) {
-  const lines = [config.files ? `${config.application}: ${config.files.roots.map((r) => `${r.name} (${r.path})`).join(", ")}` : `${config.application} at ${config.database ? `a ${config.database.dialect} database (${config.database.env})` : config.baseUrl}`];
+  const lines = [config.workbook ? `${config.application}: the ${config.workbook.name ?? basename(config.workbook.path ?? "")} workbook, calculated with ${config.workbook.engine}` : config.files ? `${config.application}: ${config.files.roots.map((r) => `${r.name} (${r.path})`).join(", ")}` : `${config.application} at ${config.database ? `a ${config.database.dialect} database (${config.database.env})` : config.baseUrl}`];
   for (const t of config.tools) {
     const off = whyOff(t);
     const who = (t.callers ?? []).length ? (t.callers.includes("*") ? "any agent" : t.callers.join(", ")) : "nobody";
@@ -104,12 +120,61 @@ export function describe(config) {
   return lines.join("\n");
 }
 
+/** For learning from the command line: a token you give, or the runtime's own app. */
+const cliAuth = (env) => (env.GRAPH_ACCESS_TOKEN || env.GRAPH_AUTH === "app" ? {} : { caller: null, bearer: null });
+
+/** learn --workbook: read the workbook, draft its model, check the engine against Excel's saved values. */
+export async function learnWorkbook(flags, env, path) {
+  let existing = null;
+  try {
+    existing = readJson(path);
+  } catch {}
+  if (existing && !existing.workbook) throw new Error(`${path} is for another kind of application. Give the workbook its own: --tools ${flags.application ?? "workbook"}.json`);
+  if (!existing && !flags.application) throw new Error(`No ${path} yet: give --application <short name> to start one.`);
+  const given = String(flags.workbook);
+  let section;
+  if (/^https:\/\//i.test(given)) {
+    if (!env.GRAPH_ACCESS_TOKEN && env.GRAPH_AUTH !== "app") throw new Error("To learn a SharePoint or OneDrive workbook, set GRAPH_ACCESS_TOKEN to a Microsoft Graph token that can read it, or GRAPH_AUTH=app with the runtime's Entra app (GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, GRAPH_TENANT_ID).");
+    const token = await graphTokens(env)({});
+    const found = await resolveShareLink(given, token);
+    section = { source: "graph", drive: found.drive, item: found.item, name: found.name, ...(found.webUrl ? { webUrl: found.webUrl } : {}), engine: "graph" };
+  } else if (given === "true") {
+    if (!existing?.workbook) throw new Error("Say which workbook: --workbook pricing.xlsx, or a SharePoint or OneDrive link.");
+    section = existing.workbook;
+  } else {
+    const engine = flags.engine || existing?.workbook?.engine || (process.platform === "win32" ? "excel" : "libreoffice");
+    section = { source: "file", path: resolvePath(given), name: basename(given), engine };
+  }
+  if (flags.engine && section.source === "file") section.engine = String(flags.engine);
+  const wb = openWorkbook(section, env);
+  try {
+    const auth = cliAuth(env);
+    const a = await wb.book(auth);
+    const fresh = learnWorkbookModel(a.book, { source: section.source === "file" ? { file: section.name } : { sharepoint: section.webUrl ?? section.name } });
+    const config = existing ?? { application: flags.application, title: flags.title ?? flags.application, workbook: section, tools: [] };
+    const { model, report } = mergeWorkbookModel(config.model ?? null, fresh);
+    if (!flags["no-check"]) {
+      console.log(`Working each model out with ${section.engine} and comparing with the values Excel saved…`);
+      model.checks = await checkModels(model, wb, auth);
+    }
+    write(path, { ...config, workbook: section, model });
+    console.log(describeWorkbookModel(model));
+    const say = (label, names) => names.length && console.log(`${label}: ${names.join(", ")}`);
+    say("\nNew", report.added);
+    say("Gone from the workbook", report.removed);
+    console.log(`\nWrote the model to ${path}. Read it, edit what is wrong (names, descriptions, inputs, outputs, hidden fields), then: node cli.mjs confirm-model --by "Your Name <you@example.com>"`);
+  } finally {
+    wb.close();
+  }
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const [command, ...args] = argv;
   const { flags, rest } = parseFlags(args);
   const path = toolsPath(flags, env);
   switch (command) {
     case "learn": {
+      if (flags.workbook) return learnWorkbook(flags, env, path);
       let existing = null;
       try {
         existing = readJson(path);
@@ -142,22 +207,46 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     case "model": {
       const config = readJson(path);
       if (!config.model) throw new Error(`${path} has no model yet. Run learn first.`);
-      console.log(describeModel(config.model));
+      console.log(config.workbook ? describeWorkbookModel(config.model) : describeModel(config.model));
       return;
     }
     case "confirm-model": {
       const config = readJson(path);
-      const model = confirmModel(config.model, { by: flags.by });
+      const model = config.workbook ? confirmWorkbookModel(config.model, { by: flags.by }) : confirmModel(config.model, { by: flags.by });
       write(path, { ...config, model });
-      console.log(`Confirmed by ${model.confirmation.by}. Now draft the tools: node cli.mjs draft --sql`);
+      console.log(`Confirmed by ${model.confirmation.by}. Now draft the tools: node cli.mjs draft --${config.workbook ? "workbook" : "sql"}`);
       if (flags.context) {
         if (!env.DELIVERD_API_KEY) throw new Error("Set DELIVERD_API_KEY to a key of your own with tasks:write to propose the model to Context.");
-        const out = await deliverdApi(env)("POST", "/knowledge", contextProposal(model, config.title ?? config.application));
+        const proposal = config.workbook ? workbookContextProposal(model, config.title ?? config.application, config.workbook.name ?? basename(config.workbook.path ?? "")) : contextProposal(model, config.title ?? config.application);
+        const out = await deliverdApi(env)("POST", "/knowledge", proposal);
         console.log(`Proposed to Context${out?.entry?.id || out?.id ? ` (${out.entry?.id ?? out.id})` : ""}. It is a proposal until a person confirms it in Deliverd.`);
       }
       return;
     }
     case "draft": {
+      if (flags.workbook) {
+        const existing = readJson(path);
+        if (!existing.workbook) throw new Error(`${path} has no workbook. Run learn --workbook first.`);
+        const why = whyWorkbookUnconfirmed(existing.model);
+        if (why) throw new Error(`The tools cannot be drafted yet: ${why}.`);
+        const wb = openWorkbook(existing.workbook, env);
+        let drafted;
+        try {
+          drafted = draftWorkbookTools({ ...existing.model }, existing.workbook, await wb.book(cliAuth(env)));
+        } finally {
+          wb.close();
+        }
+        const { config, report } = mergeDraft(existing, drafted.tools);
+        loadConfig(config);
+        write(path, config);
+        const say = (label, names) => names.length && console.log(`${label}: ${names.join(", ")}`);
+        say("New, off until approved", report.added);
+        say("Changed, off until approved again", report.changed.filter((n) => config.tools.find((t) => t.name === n)?.approval));
+        say("No longer in the model, off", report.removed);
+        for (const note of drafted.notes) console.log(`Note: ${note}`);
+        console.log(`Wrote ${path}. Approve the tools you want on. run_, find_ and get_ change nothing; add_ and update_ save the workbook, and wait for whatever your rules say.`);
+        return;
+      }
       if (flags.sql) {
         const existing = readJson(path);
         if (!existing.database) throw new Error(`${path} has no database. Run learn first.`);
@@ -247,12 +336,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         if (!responseScreen) throw new Error("Answers are screened before an agent sees them, but @deliverd/screen is not installed. Run npm install @deliverd/screen beside the runtime (the Docker image has it), or set \"screening\": \"off\" in the tools file.");
       }
       const db = config.database ? await openDatabase(config.database.dialect, env[config.database.env]) : null;
-      const { stop } = start({ config, env, auth, db, screen, responseScreen });
+      const workbook = config.workbook ? openWorkbook(config.workbook, env, { log: (line) => console.log(`[gateway-runtime] ${line}`) }) : null;
+      const { stop } = start({ config, env, auth, db, workbook, screen, responseScreen });
       for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop().then(() => process.exit(0)));
       return;
     }
     default:
-      throw new Error("Commands: learn, model, confirm-model, draft, files, list, approve, revoke, serve. See the top of cli.mjs.");
+      throw new Error("Commands: learn (--dialect or --workbook), model, confirm-model, draft, files, list, approve, revoke, serve. See the top of cli.mjs.");
   }
 }
 

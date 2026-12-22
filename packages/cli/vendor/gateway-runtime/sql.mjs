@@ -36,8 +36,8 @@ export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
 export const CHILD_LIMIT = 20;
 
-const HIDDEN = /(pass(word|wd)?|pwd|secret|token|api_?key|hash|salt|private_?key|otp|mfa|totp|credential)/i;
-const PERSONAL =
+export const HIDDEN = /(pass(word|wd)?|pwd|secret|token|api_?key|hash|salt|private_?key|otp|mfa|totp|credential)/i;
+export const PERSONAL =
   /(ssn|social_security|national_id|ppsn|nino|passport|dob|date_of_birth|birth_?date|iban|bic|account_?(number|no)|sort_?code|card_?(number|no)|^pan$|phone|mobile|e_?mail|address|post_?code|zip|salary|income|tax_?(id|number)|medical|health|diagnos|ethnic|religio|gender|first_?name|last_?name|surname|full_?name)/i;
 const STATE = /(^|_)(status|state|stage|phase)$/i;
 

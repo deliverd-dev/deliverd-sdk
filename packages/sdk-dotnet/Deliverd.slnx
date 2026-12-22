@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Deliverd.AgentFramework/Deliverd.AgentFramework.csproj" />
+    <Project Path="src/Deliverd.AgentGovernance/Deliverd.AgentGovernance.csproj" />
     <Project Path="src/Deliverd/Deliverd.csproj" />
   </Folder>
   <Folder Name="/tests/">

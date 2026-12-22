@@ -1070,6 +1070,27 @@ tool's result. Each call is keyed by its tool use id (`strands:<toolUseId>`).
 A wait that runs out cancels the call and says it is still waiting, and a
 failure to ask cancels it too.
 
+## Agno
+
+Mark the tools that need a person with `@tool(requires_confirmation=True)` and
+an Agno run pauses on them. Let Deliverd answer, and carry on:
+
+```python
+from agno.agent import Agent
+from deliverd import Deliverd
+from deliverd.adapters.agno import run_with_deliverd_approvals
+
+response = run_with_deliverd_approvals(agent, "Refund order 1042", Deliverd(), approvers=["finance"])
+print(response.content)
+```
+
+Each paused call is one request, keyed by its run and call
+(`agno:<run_id>:<tool_call_id>`). An approved call is confirmed; anything else
+is rejected with the reason in `confirmation_note`, which the model reads, and
+the run goes on with `continue_run`. A wait that runs out returns the run still
+paused, to answer later, and a failure to ask raises. Teams pause and continue
+the same way, and `run_with_deliverd_approvals_async` uses `arun`.
+
 ## Google ADK and Vertex AI Agent Engine
 
 In the agent, a `before_tool_callback` asks before each call. It works

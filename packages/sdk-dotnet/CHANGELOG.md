@@ -19,3 +19,10 @@ The first release, as two packages.
   `DeliverdToolApprovals.AutoApprovalRule` lets `ToolApprovalAgent` pass a
   call the organisation's policy already allows. Built against
   `Microsoft.Agents.AI` 1.25.0.
+- **`Deliverd.AgentGovernance`**: Microsoft's Agent Governance Toolkit,
+  with a person behind its approval protocol. `DeliverdApprovalTransport` is
+  the toolkit's `IApprovalTransport`: each action-bound `ApprovalRequest`
+  becomes one Deliverd request under `agt:` and the toolkit's request id,
+  with the action digest, policy version and approval chain on it, and the
+  answer comes back as a human `ApprovalVote`. Built against
+  `Microsoft.AgentGovernance` 5.0.0.

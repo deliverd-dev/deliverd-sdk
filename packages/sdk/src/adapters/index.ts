@@ -89,6 +89,16 @@ export type {
 } from "./perplexity.js";
 export { deliverdAllow, deliverdWebMcpAllow, describeStep, uiSdkApprovalRoute, UI_SDK_DEFAULT_TIMEOUT } from "./ui-sdk.js";
 export type { DeliverdAllowOptions, UiSdkApprovalAnswer, UiSdkApprovalRouteOptions, UiSdkAskContext, UiSdkStep } from "./ui-sdk.js";
+export { governWithDeliverd, sendToolkitAudit, toolkitActionDigest, ToolkitRefusal } from "./agent-governance.js";
+export type {
+  GovernWithDeliverdOptions,
+  ToolkitApprover,
+  ToolkitAuditClient,
+  ToolkitAuditLog,
+  ToolkitAuditResult,
+  ToolkitPolicyDecision,
+  ToolkitPolicyEngine,
+} from "./agent-governance.js";
 export { defaultDescription, DEFAULT_TOOL_EXPIRY } from "./shared.js";
 export type { Approver, CallDescription, CallOutcome, ToolApprovalOptions } from "./shared.js";
 export {

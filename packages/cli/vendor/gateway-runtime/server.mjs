@@ -30,11 +30,12 @@ import {
   visibleTools,
 } from "./gateway.mjs";
 import { SOAP_KEY, buildSoapRequest, readSoapResponse } from "./soap.mjs";
-import { compileCall, runCall } from "./sql.mjs";
+import { compileCall, runCall, snake } from "./sql.mjs";
+import { answerRead, answerRun, compileWorkbookCall, rangeText, readRows, rowByFields, rowsFromGrid, structureOf } from "./workbook.mjs";
 import { EVENTS_EXTENSION, eventRelay, eventsEnabled, relayedNames } from "./events.mjs";
 import { callFileTool, fileCache } from "./files.mjs";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_BODY = 1_000_000;
 const MAX_RESULT = 200_000;
@@ -104,13 +105,14 @@ export function outcomeQueue(api, file = null, log = () => {}) {
  * answer for the agent. Every way out before the application is called is a
  * tool error, and the application is never called without `canExecute`.
  */
-export async function callTool({ config, tool, args, caller, sessionId, rpcId, api, queue, fetchImpl = fetch, env = {}, db = null, responseScreen = null }) {
+export async function callTool({ config, tool, args, caller, sessionId, rpcId, api, queue, fetchImpl = fetch, env = {}, db = null, workbook = null, bearer = null, responseScreen = null }) {
   const problems = validate(tool.inputSchema ?? { type: "object", properties: {} }, args ?? {});
   if (problems.length) return toolError(rpcId, `The arguments do not fit ${tool.name}: ${problems.slice(0, 5).join("; ")}.`);
   let request;
   try {
-    request = config.database ? compileCall(tool, args ?? {}) : tool.inputSchema?.[SOAP_KEY] ? buildSoapRequest(config, tool, args ?? {}) : buildRequest(config, tool, args ?? {});
+    request = config.workbook ? compileWorkbookCall(tool, args ?? {}) : config.database ? compileCall(tool, args ?? {}) : tool.inputSchema?.[SOAP_KEY] ? buildSoapRequest(config, tool, args ?? {}) : buildRequest(config, tool, args ?? {});
     if (config.database && !db) throw new Error("the runtime has no database connection");
+    if (config.workbook && !workbook) throw new Error("the runtime has no workbook open");
   } catch (error) {
     return toolError(rpcId, `The call to ${tool.name} could not be made: ${error.message}.`);
   }
@@ -144,7 +146,11 @@ export async function callTool({ config, tool, args, caller, sessionId, rpcId, a
   }
 
   const started = Date.now();
-  let { status, text, failure, requestSha256 } = config.database ? await performSql(db, request) : await performHttp({ config, request, gate, env, fetchImpl });
+  let { status, text, failure, requestSha256 } = config.workbook
+    ? await performWorkbook({ workbook, tool, args: args ?? {}, compiled: request, auth: { caller, bearer } })
+    : config.database
+      ? await performSql(db, request)
+      : await performHttp({ config, request, gate, env, fetchImpl });
   if (tool.inputSchema?.[SOAP_KEY] && text) {
     const soap = readSoapResponse(text);
     text = soap.text;
@@ -240,6 +246,45 @@ async function performSql(db, compiled) {
 }
 
 /**
+ * A workbook tool, once allowed. First the formulas it relies on are checked
+ * against the ones that were approved: changed, and it does not run (409).
+ * Then a run calculates with the workbook's engine, a read takes the values
+ * as saved (calculating them when the file was saved without), and a change
+ * goes through Excel or Excel for the web and is saved.
+ */
+export async function performWorkbook({ workbook, tool, args, compiled, auth }) {
+  const requestSha256 = sha256(canonicalJson({ tool: tool.name, args }));
+  try {
+    const a = await workbook.book(auth);
+    const date1904 = a.book.date1904;
+    const c = date1904 ? compileWorkbookCall(tool, args, { date1904 }) : compiled;
+    if (structureOf(a, c.spec) !== c.spec.structure) {
+      return { status: 409, text: "", failure: "the workbook's formulas or layout changed since this tool was approved, so it did not run. Learn the workbook again and approve the tool again", requestSha256 };
+    }
+    let out;
+    if (c.kind === "run") {
+      const { values } = await workbook.run(c, auth);
+      out = answerRun(c, values, { engine: workbook.engine, date1904 });
+    } else if (c.kind === "read") {
+      let { rows, unsaved, region } = readRows(a, c.spec);
+      if (unsaved && region) {
+        const { values } = await workbook.run({ sets: [], reads: [{ key: "rows", sheet: region.sheet, ref: rangeText(region.body) }] }, auth);
+        rows = rowsFromGrid(c.spec, region, values.rows ?? [], date1904);
+      }
+      out = answerRead(c, rows);
+    } else {
+      const res = await workbook.write({ op: c.op, sheet: c.spec.source.sheet, table: c.spec.source.table, key: c.key, values: c.values }, auth);
+      out = { done: true, [snake(c.spec.entity)]: rowByFields(c.spec, res.row, date1904) };
+    }
+    return { status: 200, text: JSON.stringify(out, null, 2), failure: null, requestSha256 };
+  } catch (error) {
+    if (error.code === "no_change") return { status: 409, text: "", failure: error.message, requestSha256 };
+    if (error.code === "invalid") return { status: 400, text: "", failure: error.message, requestSha256 };
+    return { status: 0, text: "", failure: `the workbook could not be read or calculated (${String(error.message).split("\n")[0].slice(0, 300)})`, requestSha256 };
+  }
+}
+
+/**
  * One JSON-RPC message from an authenticated caller. Returns the answer, or
  * null for a notification.
  */
@@ -259,7 +304,7 @@ export async function handleMessage(message, ctx) {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false }, ...(ctx.events ? { extensions: { [EVENTS_EXTENSION]: {} } } : {}) },
           serverInfo: { name: `deliverd-gateway-${config.application}`, title: config.title ?? config.application, version: VERSION },
-          instructions: `Tools for ${config.title ?? config.application}.${config.files ? " They read files on your organisation's shares, as markdown. Start with list_folder or find_files, then read_as_markdown." : ""} Every call is checked by Deliverd; when one needs a person's approval, stop and tell the user, then make the same call again once it is approved.`,
+          instructions: `Tools for ${config.title ?? config.application}.${config.files ? " They read files on your organisation's shares, as markdown. Start with list_folder or find_files, then read_as_markdown." : ""}${config.workbook ? " They use an Excel workbook: run_ tools work numbers out with the workbook's own formulas, so use them rather than working numbers out yourself." : ""} Every call is checked by Deliverd; when one needs a person's approval, stop and tell the user, then make the same call again once it is approved.`,
         },
       };
     }
@@ -318,7 +363,7 @@ function send(res, status, body, headers = {}) {
 }
 
 /** The request handler. Everything it needs comes in, so tests run it without a network. */
-export function createHandler({ db = null, config: source, env, auth, keyFor = null, chainKeyFor: chainKeySource = null, fetchImpl = fetch, api = deliverdApi(env, fetchImpl), queue = outcomeQueue(api), log = () => {}, registry = null, events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null, screen = null, responseScreen = null, cache = fileCache(null) }) {
+export function createHandler({ workbook = null, db = null, config: source, env, auth, keyFor = null, chainKeyFor: chainKeySource = null, fetchImpl = fetch, api = deliverdApi(env, fetchImpl), queue = outcomeQueue(api), log = () => {}, registry = null, events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null, screen = null, responseScreen = null, cache = fileCache(null) }) {
   const current = () => (typeof source === "function" ? source() : source);
   const allowRate = rateLimiter();
   const keys = keyFor ?? (auth.entra ? entraKeys(auth.entra.tenantId, fetchImpl) : async () => null);
@@ -361,7 +406,7 @@ export function createHandler({ db = null, config: source, env, auth, keyFor = n
       if (Array.isArray(message)) return send(res, 400, rpcError(null, -32600, "Send one message at a time."));
       const sessionId = (req.headers["mcp-session-id"] ?? "").toString().slice(0, 100) || (message?.method === "initialize" ? randomUUID() : null);
       if (message?.method === "events/stream" && events) return streamEvents(req, res, message, events, sessionId, log);
-      const answer = await handleMessage(message, { config, env, caller: who.caller, sessionId, api, queue, fetchImpl, allowRate, events, db, screen, responseScreen, cache });
+      const answer = await handleMessage(message, { config, env, caller: who.caller, bearer: req.headers.authorization ?? null, sessionId, api, queue, fetchImpl, allowRate, events, db, workbook, screen, responseScreen, cache });
       if (message?.method === "tools/call") log(`${who.caller.agent}${who.caller.user ? ` for ${who.caller.user}` : ""} ${message.params?.name} ${answer?.result?.isError ? "refused or failed" : "ok"}`);
       const headers = sessionId ? { "mcp-session-id": sessionId } : {};
       if (answer === null) return send(res, 202, undefined, headers);
@@ -432,13 +477,13 @@ export function registrySync({ config, api, queue, version = VERSION, log = () =
 }
 
 /** Starts the runtime. Returns the server and a stop function. */
-export function start({ config, env, auth, db = null, port = Number(env.PORT ?? 8080), log = (line) => console.log(`[gateway-runtime] ${line}`), screen = null, responseScreen = null }) {
+export function start({ config, env, auth, db = null, workbook = null, port = Number(env.PORT ?? 8080), log = (line) => console.log(`[gateway-runtime] ${line}`), screen = null, responseScreen = null }) {
   const api = deliverdApi(env);
   const queue = outcomeQueue(api, env.EVIDENCE_QUEUE_FILE || null, log);
   const registry = env.DELIVERD_REGISTRY === "true" ? registrySync({ config, api, queue, log }) : null;
   const events = eventsEnabled(env) ? eventRelay({ api, env, log }) : null;
   const cache = config.files ? fileCache(env.FILES_CACHE_DIR || null) : fileCache(null);
-  const server = createServer(createHandler({ config: registry ? registry.current : config, env, auth, api, queue, log, registry, events, db, screen, responseScreen, cache }));
+  const server = createServer(createHandler({ config: registry ? registry.current : config, env, auth, api, queue, log, registry, events, db, workbook, screen, responseScreen, cache }));
   const timers = [setInterval(() => queue.flush().catch(() => {}), 30_000)];
   if (registry) {
     const every = Math.max(15, Number(env.DELIVERD_SYNC_SECONDS ?? 60)) * 1000;
@@ -448,5 +493,5 @@ export function start({ config, env, auth, db = null, port = Number(env.PORT ?? 
   for (const t of timers) t.unref();
   server.listen(port, () => log(`${config.application}: listening on ${port}, approvals from ${registry ? "Deliverd" : "the tools file"}${registry ? "" : `, ${config.tools.filter(isApproved).length} of ${config.tools.length} tools on`}`));
   if (events) log(`events: relaying ${events.names.join(", ")} by poll and push`);
-  return { server, stop: () => new Promise((resolve) => { for (const t of timers) clearInterval(t); events?.stop(); server.closeAllConnections?.(); server.close(() => Promise.resolve(db?.close()).catch(() => {}).finally(resolve)); }) };
+  return { server, stop: () => new Promise((resolve) => { for (const t of timers) clearInterval(t); events?.stop(); server.closeAllConnections?.(); server.close(() => Promise.resolve(db?.close()).catch(() => {}).finally(() => { workbook?.close(); resolve(); })); }) };
 }

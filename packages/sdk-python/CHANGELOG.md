@@ -2,10 +2,31 @@
 
 > **Now published from a public repository. From 0.19.0, `deliverd` is built and released from [deliverd-dev/deliverd-sdk](https://github.com/deliverd-dev/deliverd-sdk), Deliverd's public SDK repository, by GitHub Actions with PyPI's trusted publishing, so each release carries provenance linking it to the commit and workflow that built it. Versions up to 0.18.1 were published from a private repository under a single developer's account. Deliverd is growing, and as a company that supports open source it no longer made sense to keep it there: the source is now public, under the MIT licence. If PyPI shows a change of provenance or source repository at 0.19.0, this is why.**
 
-## 0.36.1
+## 0.37.0
 
-A patch, opened after 0.36.0 went to PyPI on 12 December 2026 from
-deliverd-sdk 2ec4c6d. No changes yet.
+A minor, for an addition. 0.36.0 went to PyPI on 12 December 2026 from
+deliverd-sdk 2ec4c6d; this was opened as 0.36.1.
+
+### Added
+
+- **Microsoft's Agent Governance Toolkit.** `DeliverdApproval` in
+  `deliverd.adapters.agent_governance` is the toolkit's approval handler
+  (`request_approval`) and its action-bound approval transport
+  (`request_decision`): a `require_approval` rule reaches a person through
+  Deliverd, with the toolkit's request id, action digest, policy version and
+  approval chain on the request, and the answer comes back as the toolkit's
+  own `ApprovalDecision`. Operations mapped with `actions=` go to a
+  registered action's gate, and its decision token is verified before the
+  toolkit is told yes. `send_toolkit_audit` sends the toolkit's audit log to
+  Records, where its hash chain is checked. For organisations with the
+  toolkit link switched on.
+- **Agno.** `deliverd.adapters.agno.run_with_deliverd_approvals(agent, input,
+  deliverd)` runs an Agno agent or team and answers every call it pauses on
+  for confirmation (`@tool(requires_confirmation=True)`) through Deliverd:
+  approved calls are confirmed, declined ones rejected with the reason in
+  `confirmation_note` for the model, and the run continues with
+  `continue_run`. `answer_requirements()` does one round for a loop you own;
+  both have async twins. Each call is keyed `agno:<run_id>:<tool_call_id>`.
 
 ## 0.36.0
 

@@ -24,6 +24,7 @@
 
 import { createHash } from "node:crypto";
 import { filesProblems } from "./files.mjs";
+import { WB_KEY, workbookProblems } from "./workbook.mjs";
 
 export const HOSTED = "https://deliverd.dev";
 export const ACTION_ID = "gateway_runtime.tool_call";
@@ -98,12 +99,17 @@ export function loadConfig(text) {
     problems.push(...filesProblems(config.files));
     if (config.database !== undefined) problems.push("A tools file has `files` or a `database`, not both.");
   }
+  if (config.workbook !== undefined) {
+    // An Excel workbook (workbook.mjs): every tool carries what it reads and writes.
+    problems.push(...workbookProblems(config.workbook));
+    if (config.database !== undefined || config.files !== undefined || config.baseUrl !== undefined) problems.push("A tools file has a `workbook`, or a `database`, `files` or `baseUrl`: one of them.");
+  }
   if (config.database !== undefined) {
     // A database instead of a REST API (sql.mjs): every tool carries its own statement.
     if (!SQL_DIALECTS.includes(config.database?.dialect)) problems.push(`\`database.dialect\` is one of ${SQL_DIALECTS.join(", ")}.`);
     if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(config.database?.env ?? "")) problems.push("`database.env` names the environment variable that holds the connection string, such as DATABASE_URL.");
     if (config.baseUrl !== undefined) problems.push("A tools file has a `database` or a `baseUrl`, not both.");
-  } else if (!filesOnly) {
+  } else if (!filesOnly && config.workbook === undefined) {
     try {
       base = new URL(config.baseUrl);
       if (!["http:", "https:"].includes(base.protocol)) throw new Error();
@@ -128,6 +134,8 @@ export function loadConfig(text) {
       if (!LOCATIONS.includes(where)) problems.push(`${at}: \`in.${field}\` is one of ${LOCATIONS.join(", ")}.`);
     }
     if (config.database !== undefined && !removedOrOff(tool) && tool?.inputSchema?.[SQL_KEY]?.dialect !== config.database?.dialect) problems.push(`${at}: a database tool carries its statement for ${config.database?.dialect} under inputSchema.${SQL_KEY}.`);
+    if (config.workbook !== undefined && !removedOrOff(tool) && tool?.inputSchema?.[WB_KEY]?.engine !== config.workbook?.engine) problems.push(`${at}: a workbook tool carries what it does for the ${config.workbook?.engine} engine under inputSchema.${WB_KEY}.`);
+    if (config.workbook === undefined && tool?.inputSchema?.[WB_KEY] !== undefined) problems.push(`${at}: is a workbook tool, but the tools file has no \`workbook\`.`);
     if (config.database === undefined && tool?.inputSchema?.[SQL_KEY] !== undefined) problems.push(`${at}: has a database statement, but the tools file has no \`database\`.`);
     for (const field of pathFields(tool?.path ?? "")) {
       if (!tool?.inputSchema?.properties?.[field]) problems.push(`${at}: the path names {${field}}, which the input schema does not have.`);
@@ -422,7 +430,7 @@ export function applyRegistry(config, approvals) {
 export function syncBody(config, { version, queuedOutcomes = 0 } = {}) {
   let host = null;
   try {
-    host = config.database ? `${config.database.dialect} database` : new URL(config.baseUrl).host;
+    host = config.workbook ? `${config.workbook.name ?? String(config.workbook.path ?? "").split(/[\\/]/).pop()} (Excel workbook)` : config.database ? `${config.database.dialect} database` : new URL(config.baseUrl).host;
   } catch {}
   return {
     application: config.application,

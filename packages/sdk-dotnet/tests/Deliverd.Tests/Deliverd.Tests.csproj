@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Deliverd/Deliverd.csproj" />
     <ProjectReference Include="../../src/Deliverd.AgentFramework/Deliverd.AgentFramework.csproj" />
+    <ProjectReference Include="../../src/Deliverd.AgentGovernance/Deliverd.AgentGovernance.csproj" />
   </ItemGroup>
 
 </Project>

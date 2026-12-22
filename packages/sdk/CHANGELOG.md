@@ -14,6 +14,15 @@ deliverd-sdk 7311b40.
   `resumed.toolApproved` (and the approver's corrected values); declined, it
   answers with the person's reason. `resolveGenkitInterrupts` does one round,
   and `pendingGenkitInterrupts` lists what a response is waiting on.
+- **Microsoft's Agent Governance Toolkit.** `governWithDeliverd` wraps a
+  tool with the toolkit's `PolicyEngine` first and Deliverd second: `allow`
+  runs it, `deny` refuses it, and `require_approval` files a request carrying
+  the toolkit's rule, policy and an action digest, then runs on a yes (with
+  the approver's corrections). With `gateAction`, the call goes to a
+  registered action's gate and its decision token is verified before the tool
+  runs. A refusal throws `ToolkitRefusal`. `sendToolkitAudit` sends the
+  toolkit's audit log to Records, where its hash chain is checked. For
+  organisations with the toolkit link switched on.
 
 ## 0.46.0
 

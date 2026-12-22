@@ -103,7 +103,7 @@ export async function decide({ server, ledger = null, message, rules, env, sessi
   }
   let gate;
   try {
-    const body = rule.ledgerCall ? ledgerGateBody(ledger, call, rule, env, uses) : gateBody("mcp-gate", call, rule, env, uses);
+    const body = rule.ledgerCall ? ledgerGateBody(ledger, call, rule, env, uses) : gateBody("mcp-gate", call, rule, env, uses, { rulesHash: rules.hash });
     gate = await api(env, "POST", "/gates", body, fetchImpl);
   } catch (error) {
     return { reply: toolError(message.id, `Deliverd: could not check ${rule.name ?? rule.action}, so it does not go ahead (${error.message}).`) };

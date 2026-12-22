@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Deliverd.AgentGovernance</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>Deliverd.AgentGovernance</PackageId>
+    <Description>Microsoft Agent Governance Toolkit approvals, decided by a person through Deliverd. An IApprovalTransport: each action-bound ApprovalRequest becomes a Deliverd request, and the person's answer comes back as the toolkit's ApprovalVote.</Description>
+    <PackageTags>ai;agents;agent-governance;agentmesh;human-in-the-loop;approval;deliverd</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      The floor is the toolkit release this was written against.
+      IApprovalTransport.RequestApprovalAsync, ApprovalRequest.PresentedCanonical
+      and ApprovalVote are what it relies on.
+    -->
+    <PackageReference Include="Microsoft.AgentGovernance" Version="5.0.0" />
+    <ProjectReference Include="../Deliverd/Deliverd.csproj" />
+    <InternalsVisibleTo Include="Deliverd.Tests" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

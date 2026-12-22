@@ -1,10 +1,10 @@
 {
-  "$comment": "What a coding agent must check with Deliverd first. A rule with `match` is a regular expression over a shell command; a rule with `tool` is a regular expression over an MCP tool's name (as `server__tool` or `mcp__server__tool`). Each names a registered action, and the first rule that matches decides. Anything no rule matches runs without a check. Edit the patterns for your repository, then run register.mjs again.",
+  "$comment": "What a coding agent must check with Deliverd first. A rule with `match` is a regular expression over a shell command and every program in it, read the way the shell runs it (quotes, escapes, variables, bash -c, eval, $(…), sudo/env/xargs, package scripts and script files). A rule with `tool` is a regular expression over an MCP tool's name (as `server__tool` or `mcp__server__tool`). A rule with `paths` names files by glob (`~/` is the home folder, a name with no slash matches anywhere in the project), with `access` \"write\" (changed, moved or deleted by a file tool or a command) or \"read\" (read or changed), and `except`. The `unreadable` rule catches a command Deliverd could not read all of. Each names a registered action, and the first rule that matches decides. Anything no rule matches runs without a check. The hook itself, this file and the agents' hook settings are always checked first, as coding_agent.hook_change. Edit the patterns for your repository, then run register.mjs again.",
   "rules": [
     {
       "action": "coding_agent.release",
       "name": "Release or deploy from a coding agent",
-      "match": "\\b(npm|pnpm|yarn)\\s+publish\\b|\\b(twine\\s+upload|cargo\\s+publish|gem\\s+push|dotnet\\s+nuget\\s+push)\\b|\\bgh\\s+release\\s+create\\b|\\b(vercel|netlify)\\b.*--prod\\b|\\bfunc\\s+azure\\s+functionapp\\s+publish\\b|\\baz\\s+webapp\\s+deploy\\b"
+      "match": "\\b(npm|pnpm|yarn|bun)\\s+publish\\b|\\b(twine\\s+upload|cargo\\s+publish|gem\\s+push|dotnet\\s+nuget\\s+push)\\b|\\bgh\\s+release\\s+create\\b|\\b(vercel|netlify)\\b.*--prod\\b|\\bfunc\\s+azure\\s+functionapp\\s+publish\\b|\\baz\\s+webapp\\s+deploy\\b"
     },
     {
       "action": "coding_agent.infrastructure",
@@ -14,12 +14,30 @@
     {
       "action": "coding_agent.destructive",
       "name": "Destructive command from a coding agent",
-      "match": "\\brm\\s+-[a-zA-Z]*r[a-zA-Z]*f?\\s+(/|~|\\$HOME|\\.\\.)|\\bgit\\s+push\\b.*(--force\\b|-f\\b|--delete\\b)|\\b(drop|truncate)\\s+(table|database|schema)\\b|\\bRemove-Item\\b.*-Recurse\\b.*\\s(C:\\\\|\\$HOME|~)"
+      "match": "\\brm\\s(?=(?:[^|;&]*\\s)?(?:-[a-zA-Z]*[rR]|--recursive\\b))[^|;&]*\\s(?:/|~|\\$HOME|\\.\\.)(?:\\s|/|$)|\\bgit\\s+push\\b.*(--force\\b|\\s-f\\b|--delete\\b|\\s\\+\\S)|\\b(drop|truncate)\\s+(table|database|schema)\\b|\\bRemove-Item\\b.*-Recurse\\b.*\\s(C:\\\\|\\$HOME|~)"
     },
     {
       "action": "coding_agent.mcp_write",
       "name": "Change something through an MCP tool",
       "tool": "(^|__)(create|update|delete|remove|send|merge|publish|deploy|refund|charge|transfer|execute|apply)[a-z_]*$"
+    },
+    {
+      "action": "coding_agent.protected_change",
+      "name": "Change CI, infrastructure or deployment files from a coding agent",
+      "access": "write",
+      "paths": [".github/workflows/**", ".gitlab-ci.yml", "azure-pipelines.yml", ".circleci/**", "Jenkinsfile", "**/*.tf", "**/*.tfvars", "**/*.bicep", "infra/**", "terraform/**", "deploy/**", "k8s/**", "helm/**", "Dockerfile", "vercel.json", "netlify.toml", "**/CODEOWNERS"]
+    },
+    {
+      "action": "coding_agent.secret_read",
+      "name": "Read or change a secret or credentials file from a coding agent",
+      "access": "read",
+      "paths": [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "~/.ssh/**", "~/.aws/credentials", "~/.azure/**", "~/.config/gcloud/**", "~/.kube/config", "~/.docker/config.json", "~/.npmrc", "~/.netrc", "~/.git-credentials"],
+      "except": [".env.example", ".env.sample", ".env.template", "*.pub"]
+    },
+    {
+      "action": "coding_agent.unreadable",
+      "name": "Run a command Deliverd cannot read all of",
+      "unreadable": true
     }
   ]
 }

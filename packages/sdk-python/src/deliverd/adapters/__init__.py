@@ -38,6 +38,9 @@ tool call from their inbox, Slack or Teams, and the agent carries on.
   ``interrupt`` until a person decides and resumes from the callback; and the
   tool calls ``HumanInTheLoopMiddleware`` holds, for Deep Agents'
   ``interrupt_on``, answered with the ``Command(resume=...)`` value.
+- :mod:`deliverd.adapters.agno` — Agno's paused runs, for
+  ``@tool(requires_confirmation=True)``: each requirement confirmed or
+  rejected with the reason, and the run continued.
 - :mod:`deliverd.adapters.adk` — Google ADK's ``before_tool_callback``, and its
   ``adk_request_confirmation`` answered for an agent on Vertex AI Agent Engine.
 

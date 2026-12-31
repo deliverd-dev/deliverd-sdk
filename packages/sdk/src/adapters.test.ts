@@ -893,6 +893,7 @@ describe("the README", () => {
         "deliverdCanUseTool",
         "deliverdToolApproval",
         "runWithDeliverdApprovals",
+        "withDeliverdApproval",
         "approveInGraph",
         "resumeFromCallback",
         "generateWithDeliverdApprovals",

@@ -27,6 +27,24 @@ deliverd-sdk 2ec4c6d; this was opened as 0.36.1.
   `confirmation_note` for the model, and the run continues with
   `continue_run`. `answer_requirements()` does one round for a loop you own;
   both have async twins. Each call is keyed `agno:<run_id>:<tool_call_id>`.
+- **smolagents** (`deliverd.adapters.smolagents`). `deliverd_tools(tools,
+  deliverd, ...)` wraps tools so each call waits for a person and a refusal
+  raises `ToolNotApproved`, stopping the code block; `approve_code_actions(agent,
+  deliverd, ...)` has a person approve each `CodeAgent` code block before any
+  executor, sandboxed or not, runs it.
+- **DSPy** (`deliverd.adapters.dspy`). `deliverd_tools(tools, deliverd, ...)`
+  returns `dspy.Tool`s with the same name, description and schema that ask
+  first and return why a call did not run, for `ReAct`'s observation
+  (`on_refusal="raise"` to raise instead). Async tools get async wrappers.
+- **Browser Use** (`deliverd.adapters.browser_use`). `@deliverd_action(deliverd,
+  ...)` under `@tools.action(...)` makes a custom action wait for a person;
+  `add_ask_a_person(tools, deliverd)` registers an action the agent calls
+  before a step it cannot undo, with the instructions for
+  `extend_system_message`.
+- **LiveKit Agents** (`deliverd.adapters.livekit`). `@deliverd_approval(deliverd,
+  ...)` under `@function_tool()` asks a person, tells the model to keep the
+  caller informed with `RunContext.update` while they decide, and raises
+  `ToolError` with the reason on a no. Keyed `livekit:<call_id>`.
 
 ## 0.36.0
 

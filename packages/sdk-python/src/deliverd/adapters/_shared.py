@@ -31,7 +31,9 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import threading
 import json
+import uuid
 from dataclasses import dataclass, field
 from functools import partial
 from typing import (
@@ -471,3 +473,104 @@ def max_rounds_error(max_rounds: int) -> RuntimeError:
         "The run was still waiting for approval after {} rounds; stopping rather "
         "than asking forever.".format(max_rounds)
     )
+
+
+# ── frameworks that hand over a plain function call ───────────────────────
+#
+# smolagents, DSPy, Browser Use and LiveKit Agents run a tool by calling a
+# Python function. None of them pauses a run for approval, so the adapters ask
+# inside the call itself and wait there, and a call that is not allowed does
+# not run: it raises, or returns why, as each framework expects.
+
+
+class ToolNotApproved(Exception):
+    """Raised in place of a tool call that was not allowed.
+
+    Its message is why, written for the model to read: the person's reason, the
+    policy's, or that nobody has decided yet. ``pending`` is true when the
+    request is still open with a person.
+    """
+
+    def __init__(self, reason: str, *, tool: str, pending: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.tool = tool
+        self.pending = pending
+
+
+class CallIds:
+    """External ids for calls that carry no id of their own.
+
+    One run of ids per wrapper, ``<prefix><run>:<n>``: the run is random, so a
+    new process (or a new wrapper) never picks up a decision made about an
+    earlier call that happened to have the same arguments, and the count tells
+    two identical calls in one run apart.
+    """
+
+    def __init__(self, prefix: str) -> None:
+        self.prefix = prefix
+        self.run = uuid.uuid4().hex[:12]
+        self._count = 0
+        self._lock = threading.Lock()
+
+    def next(self) -> str:
+        with self._lock:
+            self._count += 1
+            n = self._count
+        return "{}{}:{}".format(self.prefix, self.run, n)
+
+
+def arguments_of(
+    fn: Callable[..., Any],
+    args: Sequence[Any],
+    kwargs: Mapping[str, Any],
+    skip: Callable[[str, Any], bool] = lambda name, value: False,
+) -> Dict[str, Any]:
+    """A call's arguments by parameter name, as the approver is shown them.
+
+    ``self`` and ``cls`` are left out, and so is anything ``skip`` names — a
+    framework's context object is not part of what the model proposed.
+    """
+    try:
+        bound = inspect.signature(fn).bind_partial(*args, **kwargs)
+    except (TypeError, ValueError):
+        return dict(kwargs) if kwargs else {"args": list(args)}
+    out: Dict[str, Any] = {}
+    for name, value in bound.arguments.items():
+        if name in ("self", "cls") or skip(name, value):
+            continue
+        kind = inspect.signature(fn).parameters[name].kind
+        if kind is inspect.Parameter.VAR_KEYWORD and isinstance(value, Mapping):
+            out.update(value)
+        else:
+            out[name] = value
+    return out
+
+
+def _why_not(tool: str, outcome: Outcome) -> str:
+    if outcome.pending:
+        return waiting_reason(tool)
+    return outcome.reason or "A person did not approve running {}.".format(tool)
+
+
+def check_call(call: Call, deliverd: Any, options: Options) -> Optional[ToolNotApproved]:
+    """Ask about one call and wait, blocking: ``None`` when it may run, or why
+    it may not. Fails closed: an error asking is a reason, never permission."""
+    try:
+        outcome = decide(call, deliverd, options)
+    except Exception as error:  # noqa: BLE001 — a failure to ask is not permission
+        return ToolNotApproved(failed_reason(call.tool, error), tool=call.tool)
+    if outcome.allowed:
+        return None
+    return ToolNotApproved(_why_not(call.tool, outcome), tool=call.tool, pending=outcome.pending)
+
+
+async def check_call_async(call: Call, deliverd: Any, options: Options) -> Optional[ToolNotApproved]:
+    """:func:`check_call` without blocking the event loop."""
+    try:
+        outcome = await decide_async(call, deliverd, options)
+    except Exception as error:  # noqa: BLE001 — a failure to ask is not permission
+        return ToolNotApproved(failed_reason(call.tool, error), tool=call.tool)
+    if outcome.allowed:
+        return None
+    return ToolNotApproved(_why_not(call.tool, outcome), tool=call.tool, pending=outcome.pending)

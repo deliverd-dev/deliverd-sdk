@@ -65,7 +65,7 @@ async function main() {
     await api(process.env, "POST", "/actions", actionBody(rule));
     console.log(`Registered ${rule.action}`);
   }
-  console.log("Now say what each one needs under Agents → Rules → Publishing & request rules: allowed, refused, or a person decides.");
+  console.log("Now say what each one needs under Governance → Rules → Publishing & request rules: allowed, refused, or a person decides.");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

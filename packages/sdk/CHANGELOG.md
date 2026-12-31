@@ -9,6 +9,12 @@ deliverd-sdk 7311b40.
 
 ### Added
 
+- **LiveKit Agents.** `withDeliverdApproval(tool, { deliverd, ... })` wraps an
+  `llm.tool(...)` so a call waits for a person: while they decide it calls
+  `ctx.update(...)`, handing the conversation back so the agent keeps the
+  caller informed, and a no is thrown as LiveKit's `ToolError` (pass
+  `toolError: llm.ToolError`) or returned as the reason. Keyed
+  `livekit:<toolCallId>`; an error asking is a refusal.
 - **Genkit.** `generateWithDeliverdInterrupts` answers a Genkit turn that
   paused on a tool's `interrupt()`: approved, the tool is restarted with
   `resumed.toolApproved` (and the approver's corrected values); declined, it
@@ -23,6 +29,11 @@ deliverd-sdk 7311b40.
   runs. A refusal throws `ToolkitRefusal`. `sendToolkitAudit` sends the
   toolkit's audit log to Records, where its hash chain is checked. For
   organisations with the toolkit link switched on.
+- **Keeping an app.** `reports.publish()` and `reports.update()` take
+  `source` (the project behind a React or Vite build, with its
+  `buildCommand`), kept beside the version and never served, and
+  `appBrief`, proposed to Knowledge for a person to confirm. A built app is
+  not approved until its source is kept.
 
 ## 0.46.0
 

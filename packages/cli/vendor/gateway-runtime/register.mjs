@@ -24,7 +24,7 @@ async function main() {
   const body = actionBody(process.env.DELIVERD_ACTION_ID || ACTION_ID);
   await deliverdApi(process.env)("POST", "/actions", body);
   console.log(
-    `Registered ${body.actionId}. Now say what it needs under Agents → Rules → Publishing & request rules. ` +
+    `Registered ${body.actionId}. Now say what it needs under Governance → Rules → Publishing & request rules. ` +
       "A common start: allow when access is read, a person decides when access is write. Until a rule says otherwise, a person decides every call."
   );
 }

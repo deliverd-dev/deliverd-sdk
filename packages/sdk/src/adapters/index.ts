@@ -99,6 +99,8 @@ export type {
   ToolkitPolicyDecision,
   ToolkitPolicyEngine,
 } from "./agent-governance.js";
+export { LIVEKIT_HOLD_MESSAGE, withDeliverdApproval } from "./livekit.js";
+export type { LiveKitApprovalOptions, LiveKitFunctionTool, LiveKitToolOptions } from "./livekit.js";
 export { defaultDescription, DEFAULT_TOOL_EXPIRY } from "./shared.js";
 export type { Approver, CallDescription, CallOutcome, ToolApprovalOptions } from "./shared.js";
 export {

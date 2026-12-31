@@ -1091,6 +1091,121 @@ the run goes on with `continue_run`. A wait that runs out returns the run still
 paused, to answer later, and a failure to ask raises. Teams pause and continue
 the same way, and `run_with_deliverd_approvals_async` uses `arun`.
 
+
+## smolagents
+
+A smolagents `CodeAgent` writes its actions as Python, so one step can call
+several tools. Wrap the tools that matter, and each call to them waits for a
+person first:
+
+```python
+from smolagents import CodeAgent, InferenceClientModel
+from deliverd import Deliverd
+from deliverd.adapters.smolagents import approve_code_actions, deliverd_tools
+
+deliverd = Deliverd()
+agent = CodeAgent(
+    tools=deliverd_tools([issue_refund, lookup_order], deliverd, approvers=["finance"],
+                         when=lambda tool, args: tool == "issue_refund"),
+    model=InferenceClientModel(),
+)
+```
+
+An approved call runs as proposed. Anything else raises `ToolNotApproved` with
+the person's reason, so the rest of that code block does not run and the model
+reads why as the step's observation. That runs where the tool runs, which is
+the local executor. For a sandboxed executor (E2B, Docker, Modal, WebAssembly),
+have a person approve the code itself before it is handed over:
+
+```python
+approve_code_actions(agent, deliverd, approvers=["data-team"],
+                     when=lambda code: "send_payment(" in code)
+```
+
+smolagents calls carry no id, so each wrapper keys its requests
+`smolagents:<run>:<n>`. A wait past `timeout` refuses the call and leaves the
+request open; an error asking is a refusal.
+
+## DSPy
+
+Wrap the tools of a `dspy.ReAct`, or any `dspy.Tool`, and the calls that matter
+wait for a person:
+
+```python
+import dspy
+from deliverd import Deliverd
+from deliverd.adapters.dspy import deliverd_tools
+
+agent = dspy.ReAct(
+    "request -> outcome",
+    tools=deliverd_tools([issue_refund, lookup_order], Deliverd(), approvers=["finance"],
+                         when=lambda tool, args: tool == "issue_refund"),
+)
+```
+
+The wrapped tool keeps its name, description and argument schema, so an
+optimizer sees the same tool and compiling asks nobody. A call that is not
+allowed returns why as its result, which ReAct records as the observation;
+`on_refusal="raise"` raises `ToolNotApproved` instead. An `async` tool gets an
+async wrapper for `acall`.
+
+## Browser Use
+
+A Browser Use agent drives the browser by writing Python, and calls your
+custom actions for anything else. Put `deliverd_action` under
+`@tools.action(...)` and that action waits for a person:
+
+```python
+from browser_use import Agent, Tools
+from deliverd import Deliverd
+from deliverd.adapters.browser_use import add_ask_a_person, deliverd_action
+
+deliverd = Deliverd()
+tools = Tools()
+
+@tools.action("Submit the claim form that is filled in on the page")
+@deliverd_action(deliverd, approvers=["claims"])
+async def submit_claim(claim_id: str, amount: float) -> str:
+    ...
+
+ask = add_ask_a_person(tools, deliverd, approvers=["claims"])
+agent = Agent("File claim 1042 on the portal", tools=tools, extend_system_message=ask.instructions)
+```
+
+A declined action does not run and returns the reason as its result.
+`add_ask_a_person` registers an `ask_a_person(step, details)` action the agent
+calls before a step it cannot undo, answering `APPROVED` or why not. It relies
+on the model asking, so keep the steps that must never happen without a person
+behind an action of your own.
+
+## LiveKit Agents
+
+A voice agent cannot leave a caller in silence while a person decides. Put
+`deliverd_approval` under `@function_tool()`:
+
+```python
+from livekit.agents import Agent, RunContext, function_tool
+from deliverd import AsyncDeliverd
+from deliverd.adapters.livekit import deliverd_approval
+
+deliverd = AsyncDeliverd()
+
+class Support(Agent):
+    @function_tool()
+    @deliverd_approval(deliverd, approvers=["supervisors"], timeout="5m")
+    async def issue_refund(self, context: RunContext, order_id: str, amount: float) -> str:
+        """Refund an order."""
+        ...
+```
+
+While the request is open, the tool calls `context.update(...)`, which hands
+the conversation back to the model: the agent tells the caller it is being
+checked and keeps talking. When the person decides, an approved call runs and
+the model hears the result; anything else raises `ToolError` with the reason,
+so the agent tells the caller the real answer. Each request is keyed by
+LiveKit's call id (`livekit:<call_id>`). `hold_message=None` holds the turn
+instead.
+
 ## Google ADK and Vertex AI Agent Engine
 
 In the agent, a `before_tool_callback` asks before each call. It works

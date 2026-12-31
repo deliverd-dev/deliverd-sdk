@@ -642,6 +642,32 @@ export interface PublishReportInput {
   uploadId?: string;
   content?: string;
   files?: InlineFile[];
+  /**
+   * An app's source (0249): the project behind a React or Vite build, kept
+   * beside the version and never served. A built app is not approved until
+   * its source is kept. Dependencies, `.env` files and keys are left out.
+   */
+  source?: AppSource;
+  /** An app's brief (0249), proposed to Knowledge for a person to confirm. */
+  appBrief?: string | AppBrief;
+}
+
+export interface AppSource {
+  files?: InlineFile[];
+  /** A zip of the project from an upload, for a source too large to send inline. */
+  uploadId?: string;
+  /** How to build it, e.g. "npm ci && npm run build (out: dist)". */
+  buildCommand?: string;
+}
+
+export interface AppBrief {
+  purpose?: string;
+  users?: string;
+  systems?: string;
+  records?: string;
+  ai?: string;
+  build?: string;
+  openIssues?: string;
 }
 
 export type UpdateReportInput = Pick<
@@ -656,6 +682,8 @@ export type UpdateReportInput = Pick<
   | "changeSummary"
   | "expectedVersion"
   | "taskId"
+  | "source"
+  | "appBrief"
 >;
 
 export interface ReportData {

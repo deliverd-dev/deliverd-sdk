@@ -43,12 +43,24 @@ tool call from their inbox, Slack or Teams, and the agent carries on.
   rejected with the reason, and the run continued.
 - :mod:`deliverd.adapters.adk` — Google ADK's ``before_tool_callback``, and its
   ``adk_request_confirmation`` answered for an agent on Vertex AI Agent Engine.
+- :mod:`deliverd.adapters.smolagents` — smolagents: tools that wait for a person
+  before they run, and a ``CodeAgent`` whose code blocks a person approves
+  before any executor, sandboxed or not, runs them.
+- :mod:`deliverd.adapters.dspy` — DSPy: ``dspy.Tool`` wrappers for ``ReAct``,
+  under the same name and schema, that return why a call did not run.
+- :mod:`deliverd.adapters.browser_use` — Browser Use: custom actions that wait
+  for a person, and an ``ask_a_person`` action for the steps the agent should
+  not take alone.
+- :mod:`deliverd.adapters.livekit` — LiveKit Agents: a voice agent's function
+  tool that waits for a person while the caller is told it is being checked.
 
 The Python half of ``@deliverd/sdk/adapters``. No dependencies: each adapter
 reads its framework's objects by shape, and importing one imports nothing from
 the framework. Each tool call is one request keyed by its call id — or, in
-CrewAI, which gives a call no id, by its task and input, and in Bedrock by its
-return of control and place there — so a retried round does not ask twice.
+CrewAI, which gives a call no id, by its task and input, in Bedrock by its
+return of control and place there, and in smolagents, DSPy and Browser Use,
+whose calls carry no id either, by a run of ids fresh to each wrapper — so a
+retried round does not ask twice.
 """
 
 from ._shared import DEFAULT_TOOL_EXPIRY, CallDescription, Resolution, default_description

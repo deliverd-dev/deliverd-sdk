@@ -1024,6 +1024,23 @@ Don't pass `allow: () => true` there unless the bridge itself has an `allow`
 that asks a person: without one, UI SDK lets the browser's agent through a
 `data-agent-confirm` mark on that `true` alone.
 
+**LiveKit Agents** — a voice agent's tool waits for a person while the caller is kept informed:
+
+```ts
+import { llm } from "@livekit/agents";
+import { withDeliverdApproval } from "@deliverd/sdk/adapters";
+
+const issueRefund = withDeliverdApproval(
+  llm.tool({ name: "issue_refund", description: "Refund an order.", parameters, execute: refund }),
+  { deliverd, approvers: ["supervisors"], timeout: "5m", toolError: llm.ToolError },
+);
+```
+
+While the request is open the tool calls `ctx.update(...)`, so the agent tells
+the caller it is being checked and keeps talking. An approved call runs; a
+declined one throws `ToolError` with the reason, which the model reads. Each
+request is keyed `livekit:<toolCallId>`.
+
 **LangGraph** — pause the graph rather than a process, and resume it from the callback:
 
 ```ts

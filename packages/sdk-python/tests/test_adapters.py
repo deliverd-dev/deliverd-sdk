@@ -667,11 +667,14 @@ class NoDependency(unittest.TestCase):
         interpreter in which those packages refuse to import."""
         code = (
             "import sys\n"
-            "for name in ('agent_framework', 'azure', 'openai', 'crewai', 'pydantic_ai', 'perplexity'):\n"
+            "for name in ('agent_framework', 'azure', 'openai', 'crewai', 'pydantic_ai', 'perplexity',\n"
+            "             'smolagents', 'dspy', 'browser_use', 'livekit'):\n"
             "    sys.modules[name] = None\n"
             "import deliverd.adapters.agent_framework, deliverd.adapters.foundry\n"
             "import deliverd.adapters.crewai, deliverd.adapters.pydantic_ai\n"
             "import deliverd.adapters.muse_spark, deliverd.adapters.perplexity\n"
+            "import deliverd.adapters.smolagents, deliverd.adapters.dspy\n"
+            "import deliverd.adapters.browser_use, deliverd.adapters.livekit\n"
             "print('imported')\n"
         )
         env = dict(os.environ, PYTHONPATH=os.path.abspath(SRC))

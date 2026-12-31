@@ -7,7 +7,7 @@ an attachment nobody can revoke.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from ._http import HttpClient
 from ._wire import body_from
@@ -42,6 +42,8 @@ class Reports:
         idempotency_key: Optional[str] = None,
         flow_id: Optional[str] = None,
         task_id: Optional[str] = None,
+        source: Optional[Mapping[str, Any]] = None,
+        app_brief: Optional[Any] = None,
     ) -> PublishResult:
         """Put it somewhere people can read it.
 
@@ -56,6 +58,13 @@ class Reports:
         it out keeps it where it is. Needs ``tasks:read`` on the key.
         ``flow_id`` puts a first publish in a flow; a new version keeps the
         report's flow.
+
+        For an app: ``source`` is the project behind a React or Vite build
+        (``{"files": [...], "build_command": "npm ci && npm run build"}``),
+        kept beside the version and never served; a built app is not approved
+        until it is kept. ``app_brief`` (text, or a dict of ``purpose``,
+        ``users``, ``systems``, ``records``, ``ai``, ``build``,
+        ``open_issues``) is proposed to Knowledge for a person to confirm.
         """
         body = body_from(
             {
@@ -75,6 +84,8 @@ class Reports:
                 "upload_id": upload_id,
                 "flow_id": flow_id,
                 "task_id": task_id,
+                "source": source,
+                "app_brief": app_brief,
             },
             passthrough=("audience",),
         )
@@ -96,6 +107,8 @@ class Reports:
         upload_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         task_id: Optional[str] = None,
+        source: Optional[Mapping[str, Any]] = None,
+        app_brief: Optional[Any] = None,
     ) -> PublishResult:
         """A new version of something already published.
 
@@ -118,6 +131,8 @@ class Reports:
                 "expected_version": expected_version,
                 "upload_id": upload_id,
                 "task_id": task_id,
+                "source": source,
+                "app_brief": app_brief,
             }
         )
         return PublishResult.from_wire(

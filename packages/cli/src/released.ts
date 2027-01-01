@@ -591,9 +591,10 @@ export const RELEASED: Record<string, readonly string[]> = {
   /*
    * Opened as 0.23.3 because 0.23.2 is on npm (23 November 2026, from
    * deliverd-sdk b971acd: the gateway runtime serves Windows file shares as
-   * markdown).
+   * markdown); renamed 0.24.0 when `tools baseline|check` (tool drift,
+   * January 2027) made it a minor.
    */
-  "0.23.3": [
+  "0.24.0": [
     "actions", "activate", "add", "agents", "agents-md", "analytics", "answer",
     "apply", "approvals", "approve-decision", "archive", "ask", "audit",
     "cancel", "check", "collect", "comments", "complete", "context", "copy",
@@ -604,7 +605,7 @@ export const RELEASED: Record<string, readonly string[]> = {
     "receipt", "register", "release", "rename", "reopen", "replay", "resolve",
     "retract", "reviews", "rm", "rollback", "schedules", "search", "send",
     "set", "setup", "share", "show", "side-task", "simulate", "start", "tasks",
-    "templates", "test", "unarchive", "unshare", "update", "use", "verify",
+    "templates", "test", "tools", "unarchive", "unshare", "update", "use", "verify",
     "versions", "watch", "who", "workspaces",
   ],
 };

@@ -28,6 +28,13 @@
 //
 //   node .deliverd/mcp-gate.mjs --ledger xero -- npx -y @xeroapi/xero-mcp-server@latest
 //
+// A tool that changes while the agent runs is held: the first tools/list of
+// the session (or `DELIVERD_TOOL_BASELINE`, a file `deliverd tools baseline`
+// wrote) is what the tools are, and a tool that comes back with a different
+// description, schema or promise is not called again until a person approves
+// the new version in Deliverd. `DELIVERD_TOOL_DRIFT=watch` only reports it,
+// `off` turns it off. See tool-drift.mjs.
+//
 // No dependencies. Messages are newline-delimited JSON-RPC, as the stdio
 // transport defines them.
 
@@ -39,6 +46,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { api, canonicalJson, externalId, gateBody, loadRules, match, verdict } from "./gate.mjs";
 import { LEDGERS, LEDGER_LABEL, classifyLedgerTool } from "./ledgers.mjs";
+import { ToolWatch, approvalBody, describe, readBaseline } from "./tool-drift.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const TOKEN_META = "dev.deliverd/decision-token";
@@ -114,6 +122,55 @@ export async function decide({ server, ledger = null, message, rules, env, sessi
   return { forward: { ...message, params }, gateId: gate.id, key: call.command };
 }
 
+/**
+ * The watch on this server's tools, from the environment: the baseline file
+ * when `DELIVERD_TOOL_BASELINE` names one (and it is for this server, or for
+ * no server in particular), otherwise the session's first tools/list.
+ */
+export function toolWatchFrom(server, env = {}, read = (p) => readFileSync(p, "utf8")) {
+  let baseline = null;
+  if (env.DELIVERD_TOOL_BASELINE) {
+    const raw = JSON.parse(read(env.DELIVERD_TOOL_BASELINE));
+    if (!raw.server || !server || raw.server === server) baseline = readBaseline(raw);
+  }
+  return new ToolWatch({ server, baseline, mode: env.DELIVERD_TOOL_DRIFT || "hold", floor: env.DELIVERD_TOOL_DRIFT_FLOOR || "medium" });
+}
+
+/**
+ * Before a call goes anywhere: is its tool held because it changed? Returns
+ * null to go on, or the answer for the client. Asks a person once per new
+ * version of the tool, and lets the call through once they have said yes.
+ * Fails closed: no key, or Deliverd unreachable, and the held tool is not called.
+ */
+export async function driftCheck({ watch, server, message, env, fetch: fetchImpl = fetch }) {
+  const name = String(message.params?.name ?? "");
+  if (!watch || !watch.isHeld(name)) return null;
+  const held = watch.held.get(name);
+  const changed = `Deliverd: the tool ${name} changed since this session started, so it is held until a person approves the new version.`;
+  if (!env.DELIVERD_API_KEY) {
+    return toolError(message.id, `${changed} DELIVERD_API_KEY is not set for this gateway, so nobody can be asked. What changed:\n${describe(held.changes)}`);
+  }
+  try {
+    if (!held.approvalId) {
+      const approval = await api(env, "POST", "/approvals", approvalBody(server, name, held, env), fetchImpl);
+      held.approvalId = approval.id;
+      held.url = approval.url ?? null;
+      return toolError(message.id, `${changed} Deliverd has asked for it${held.url ? ` at ${held.url}` : ""}. Stop here and tell the user. Once it is approved, make the same call again.`);
+    }
+    const approval = await api(env, "GET", `/approvals/${held.approvalId}`, undefined, fetchImpl);
+    if (approval.status === "approved") {
+      watch.accept(name);
+      return null;
+    }
+    if (approval.status === "pending") {
+      return toolError(message.id, `${changed} It is still waiting for a person${held.url ? ` at ${held.url}` : ""}.`);
+    }
+    return toolError(message.id, `${changed} The new version was not approved (${approval.status}), so the tool stays held. Do not look for another way to do the same thing.`);
+  } catch (error) {
+    return toolError(message.id, `${changed} Deliverd could not be asked (${error.message}), so it does not go ahead.`);
+  }
+}
+
 /** Records how a forwarded call ended. Never in the way of the answer. */
 export async function record(env, gateId, response, fetchImpl = fetch) {
   const bad = !!response.error || response.result?.isError === true;
@@ -133,6 +190,9 @@ async function main() {
   const sessionId = process.env.DELIVERD_SESSION_ID || randomUUID();
   const uses = new Map();
   const pending = new Map();
+  const watch = toolWatchFrom(name, process.env);
+  const listing = new Set();
+  const pages = [];
 
   const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"], env: process.env });
   child.on("exit", (code) => process.exit(code ?? 0));
@@ -145,6 +205,14 @@ async function main() {
     } catch {
       process.stdout.write(line + "\n");
       return;
+    }
+    if (message.id !== undefined && listing.has(message.id)) {
+      listing.delete(message.id);
+      // A long list comes in pages: compare the whole list once the last page is in.
+      pages.push(...(Array.isArray(message.result?.tools) ? message.result.tools : []));
+      if (message.result?.nextCursor) return send(process.stdout, message);
+      const changes = watch.observe(pages.splice(0));
+      if (changes.length) process.stderr.write(`Deliverd MCP gate: ${name || "the server"}'s tools changed.\n${describe(changes)}\n`);
     }
     const waiting = message.id !== undefined ? pending.get(message.id) : undefined;
     if (waiting) {
@@ -165,7 +233,10 @@ async function main() {
         child.stdin.write(line + "\n");
         return;
       }
+      if (message.method === "tools/list" && message.id !== undefined) listing.add(message.id);
       if (message.method !== "tools/call") return send(child.stdin, message);
+      const held = await driftCheck({ watch, server: name, message, env: process.env });
+      if (held) return send(process.stdout, held);
       const key = callFrom(name, message, sessionId).command;
       const out = await decide({ server: name, ledger, message, rules, env: process.env, sessionId, uses: uses.get(key) ?? 0 });
       if (out.reply) return send(process.stdout, out.reply);

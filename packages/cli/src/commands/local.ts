@@ -21,7 +21,7 @@ import type { Command } from "commander";
 export const VENDOR = fileURLToPath(new URL("../../vendor/", import.meta.url));
 
 /** Files `hooks install` copies into a project; the rules files only when missing, because they are the project's own once there. */
-export const HOOK_SCRIPTS = ["gate.mjs", "mcp-gate.mjs", "register.mjs", "ledgers.mjs"] as const;
+export const HOOK_SCRIPTS = ["gate.mjs", "mcp-gate.mjs", "register.mjs", "ledgers.mjs", "tool-drift.mjs"] as const;
 export const HOOK_RULES = ["rules.json", "kiteworks.rules.json"] as const;
 
 /** Rule sets that ship with the gate, by short name. */
@@ -70,8 +70,8 @@ function runVendored(script: string, args: string[], { nodeArgs = [] as string[]
 }
 
 /**
- * Everything after `mcp-gate` or `gateway-runtime` belongs to the script, `--`
- * and all, so these two are dispatched before commander parses anything.
+ * Everything after `mcp-gate`, `gateway-runtime` or `tools` belongs to the
+ * script, `--` and all, so these are dispatched before commander parses anything.
  * Returns true when it took the command.
  */
 export function runPassthrough(argv: string[]): boolean {
@@ -82,6 +82,11 @@ export function runPassthrough(argv: string[]): boolean {
       const env = { ...process.env };
       if (rules) env.DELIVERD_HOOK_RULES = rulesPath(rules);
       runVendored(join(VENDOR, "mcp-gate", "mcp-gate.mjs"), rest, { env });
+      return true;
+    }
+    if (command === "tools") {
+      // `deliverd tools baseline|check --manifest tools.json`: tool drift, in CI or by hand.
+      runVendored(join(VENDOR, "mcp-gate", "tool-drift.mjs"), args);
       return true;
     }
     if (command === "gateway-runtime") {
@@ -131,6 +136,13 @@ export function localCommands(program: Command): void {
     .command("gateway-runtime")
     .description(
       "Run the gateway runtime beside an in-house application: deliverd gateway-runtime [--env-file runtime.env] register|draft|list|approve|revoke|serve. Needs Node.js 22."
+    )
+    .helpOption(false);
+
+  program
+    .command("tools")
+    .description(
+      "Notice when an agent's tools change: deliverd tools baseline --manifest tools.json, then deliverd tools check --manifest tools.json [--fail-on low|medium|high] in CI. The MCP gate also holds a tool that changes while the agent runs until a person approves it."
     )
     .helpOption(false);
 

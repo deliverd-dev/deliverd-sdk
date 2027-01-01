@@ -608,6 +608,25 @@ export const RELEASED: Record<string, readonly string[]> = {
     "templates", "test", "tools", "unarchive", "unshare", "update", "use", "verify",
     "versions", "watch", "who", "workspaces",
   ],
+
+  /*
+   * Opened as 0.24.1 because 0.24.0 is on npm (1 January 2027, from
+   * deliverd-sdk 686268f: `tools baseline|check` and tool drift in the MCP gate).
+   */
+  "0.24.1": [
+    "actions", "activate", "add", "agents", "agents-md", "analytics", "answer",
+    "apply", "approvals", "approve-decision", "archive", "ask", "audit",
+    "cancel", "check", "collect", "comments", "complete", "context", "copy",
+    "create", "data", "events", "evidence", "export", "finding", "flag",
+    "flags", "flows", "gates", "gateway-runtime", "get", "given", "governance",
+    "graph", "hooks", "import", "install", "knowledge", "link", "list", "login",
+    "mcp-gate", "open", "pack", "playbooks", "policy", "publish", "push",
+    "receipt", "register", "release", "rename", "reopen", "replay", "resolve",
+    "retract", "reviews", "rm", "rollback", "schedules", "search", "send",
+    "set", "setup", "share", "show", "side-task", "simulate", "start", "tasks",
+    "templates", "test", "tools", "unarchive", "unshare", "update", "use", "verify",
+    "versions", "watch", "who", "workspaces",
+  ],
 };
 
 /**
@@ -683,4 +702,5 @@ export const PUBLISHED_TO_NPM = [
   "0.23.0",
   "0.23.1",
   "0.23.2",
+  "0.24.0",
 ] as const;
